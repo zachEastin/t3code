@@ -1,4 +1,10 @@
-import { ChevronsDownUpIcon, ChevronsUpDownIcon, PlusIcon, XIcon } from "lucide-react";
+import {
+  ChevronsDownUpIcon,
+  ChevronsUpDownIcon,
+  ListFilterIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
 import { useGT } from "gt-react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
@@ -6,6 +12,10 @@ import { cn } from "~/lib/utils";
 
 import { useThreadDockStore } from "../../threadDockStore";
 import { ThreadDockBadges, ThreadDockThreadList } from "./ThreadDockRows";
+import { ThreadDockRulesDialog } from "./ThreadDockRulesDialog";
+import { useProjects } from "../../state/entities";
+import { ProjectFavicon } from "../ProjectFavicon";
+import { isEmptyRule } from "./threadDockRules";
 import { threadDockTargetProps } from "./threadDockDrag";
 import { useThreadDockModel, type ThreadDockTabModel } from "./threadDockModel";
 
@@ -18,6 +28,7 @@ function DockTab(props: {
   readonly editing: boolean;
   readonly onStartEdit: () => void;
   readonly onEndEdit: () => void;
+  readonly onEditRules: () => void;
 }) {
   const gt = useGT();
   const { tab } = props.model;
@@ -25,6 +36,17 @@ function DockTab(props: {
   const renameTab = useThreadDockStore((state) => state.renameTab);
   const removeTab = useThreadDockStore((state) => state.removeTab);
   const [draft, setDraft] = useState(tab.name);
+  const hasRules = (tab.rules ?? []).some((rule) => !isEmptyRule(rule));
+  const projects = useProjects();
+  const ruleProjectKeys = [
+    ...new Set((tab.rules ?? []).flatMap((rule) => (rule.projectKey ? [rule.projectKey] : []))),
+  ];
+  const ruleProjects = ruleProjectKeys.flatMap((key) => {
+    const project = projects.find(
+      (candidate) => `${candidate.environmentId}:${candidate.id}` === key,
+    );
+    return project ? [project] : [];
+  });
   const commit = () => {
     renameTab(tab.id, draft);
     props.onEndEdit();
@@ -47,6 +69,10 @@ function DockTab(props: {
         if (event.pointerType === "mouse" && event.buttons === 0) setActiveTab(tab.id);
       }}
       onDoubleClick={props.onStartEdit}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        props.onEditRules();
+      }}
     >
       {props.editing ? (
         <input
@@ -68,10 +94,39 @@ function DockTab(props: {
       ) : (
         <span className="min-w-0 truncate font-medium">{tab.name}</span>
       )}
+      {ruleProjects.length > 0 ? (
+        <span className="-order-1 flex shrink-0 -space-x-1">
+          {ruleProjects.slice(0, 3).map((project) => (
+            <ProjectFavicon
+              key={`${project.environmentId}:${project.id}`}
+              project={project}
+              className="size-3.5"
+            />
+          ))}
+        </span>
+      ) : hasRules ? (
+        <ListFilterIcon
+          aria-label={gt`Auto-sorts threads`}
+          className="size-3 shrink-0 text-muted-foreground"
+        />
+      ) : null}
       <ThreadDockBadges
         needsYouCount={props.model.needsYouCount}
         unreadCount={props.model.unreadCount}
       />
+      {!props.editing ? (
+        <button
+          type="button"
+          aria-label={gt`Auto-sort rules for ${{ name: tab.name }}`}
+          className="-mr-0.5 hidden size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground group-hover/dock-tab:inline-flex"
+          onClick={(event) => {
+            event.stopPropagation();
+            props.onEditRules();
+          }}
+        >
+          <ListFilterIcon className="size-3" />
+        </button>
+      ) : null}
       {!props.editing ? (
         <button
           type="button"
@@ -105,6 +160,8 @@ export function ThreadDockPanel(props: { readonly open: boolean }) {
   const rowHostCount = useThreadDockStore((state) => state.rowHostCount);
   const setDockListElement = useThreadDockStore((state) => state.setDockListElement);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
+  const [rulesTabId, setRulesTabId] = useState<string | null>(null);
+  const rulesTab = models.find((model) => model.tab.id === rulesTabId)?.tab ?? null;
   const rootRef = useRef<HTMLDivElement>(null);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an open dock hides the floating bar
@@ -158,6 +215,7 @@ export function ThreadDockPanel(props: { readonly open: boolean }) {
             active={model.tab.id === active?.tab.id}
             editing={editingTabId === model.tab.id}
             onStartEdit={() => setEditingTabId(model.tab.id)}
+            onEditRules={() => setRulesTabId(model.tab.id)}
             onEndEdit={() => setEditingTabId(null)}
           />
         ))}
@@ -211,6 +269,13 @@ export function ThreadDockPanel(props: { readonly open: boolean }) {
           </button>
         </div>
       )}
+      {rulesTab ? (
+        <ThreadDockRulesDialog
+          key={rulesTab.id}
+          tab={rulesTab}
+          onClose={() => setRulesTabId(null)}
+        />
+      ) : null}
     </div>
   );
 }

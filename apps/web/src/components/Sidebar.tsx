@@ -126,7 +126,7 @@ import {
   type SidebarProjectSnapshot,
 } from "../sidebarProjectGrouping";
 import { sidebarInboxReturns } from "../sidebarInboxReturns";
-import { useDockedThreadKeys } from "../threadDockStore";
+import { useDockedThreadKeys, withDockProjectItems } from "./threadDock/threadDockRules";
 import { DockedThreadRow, ThreadDockSidebarRows } from "./threadDock/ThreadDockSidebarRows";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
 import {
@@ -3526,6 +3526,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   // Rows for the thread dock: the same row and handlers, portaled into the right panel.
+  const dockRowLayout = withDockProjectItems(rowLayout);
   const renderDockRow = (thread: EnvironmentThreadShell, compact: boolean) => {
     const threadKey = threadShellKey(thread);
     const projectKey = `${thread.environmentId}:${thread.projectId}` as const;
@@ -3533,8 +3534,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       <DockedThreadRow
         key={threadKey}
         thread={thread}
-        variant={compact ? "folder" : "card"}
-        layout={rowLayout}
+        variant={compact ? "slim" : "card"}
+        inlineProjectName={compact}
+        layout={dockRowLayout}
         section="active"
         variantAction="settle"
         settlementSupported={serverConfigs.has(thread.environmentId)}
@@ -3555,7 +3557,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         environmentMachine={environmentMachineById.get(thread.environmentId) ?? "server"}
         project={projectByKey.get(projectKey) ?? null}
         projectIconFallbacks={projectIconFallbacksByKey.get(projectKey)}
-        projectDisplayName={projectDisplayNameByKey.get(projectKey) ?? null}
+        projectDisplayName={
+          projectDisplayNameByKey.get(projectKey) ?? projectByKey.get(projectKey)?.title ?? null
+        }
         providerEntryByInstanceId={
           providerEntriesByEnvironment.get(thread.environmentId) ?? EMPTY_PROVIDER_ENTRIES
         }

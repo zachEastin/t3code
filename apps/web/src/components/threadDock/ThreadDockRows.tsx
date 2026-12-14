@@ -18,6 +18,7 @@ import { textDirection } from "~/textDirection";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useProject } from "../../state/entities";
+import { ProjectFavicon } from "../ProjectFavicon";
 import { useThreadDockStore } from "../../threadDockStore";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
@@ -129,8 +130,9 @@ function ThreadDockRow(props: { readonly entry: ThreadDockThread; readonly onOpe
         {title}
       </span>
       {project ? (
-        <span className="hidden max-w-28 shrink truncate text-xs text-muted-foreground/70 @[18rem]/dock:inline">
-          {project.title}
+        <span className="flex max-w-[40%] min-w-0 shrink-0 items-center gap-1 text-xs text-muted-foreground/70">
+          <ProjectFavicon project={project} className="size-3.5 shrink-0" defer />
+          <span className="min-w-0 truncate">{project.title}</span>
         </span>
       ) : null}
       <span className="shrink-0 text-xs tabular-nums text-muted-foreground/70 group-hover/dock-row:hidden">

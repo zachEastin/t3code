@@ -11,12 +11,29 @@ import { resolveStorage } from "./lib/storage";
 export interface ThreadDockTab {
   readonly id: string;
   readonly name: string;
+  /** Auto-sort: threads matching any rule land in this tab unless placed by hand. */
+  readonly rules?: ReadonlyArray<ThreadDockRule>;
+}
+
+/** Every set field must match; an empty rule matches nothing. */
+export interface ThreadDockRule {
+  readonly id: string;
+  /** `${environmentId}:${projectId}` */
+  readonly projectKey: string | null;
+  readonly groupId: string | null;
+  /** Kept so the rule still reads well after the group goes away. */
+  readonly groupName: string | null;
+  /** Case-insensitive regular expression tested against the thread title. */
+  readonly titlePattern: string;
 }
 
 interface ThreadDockState {
   readonly tabs: ReadonlyArray<ThreadDockTab>;
   readonly activeTabId: string | null;
+  /** Threads placed in a tab by hand. They win over rules. */
   readonly tabIdByThreadKey: Readonly<Record<string, string>>;
+  /** Threads moved back to the sidebar by hand, so rules leave them there. */
+  readonly sidebarThreadKeys: Readonly<Record<string, true>>;
   /** Height of the dock in the right panel, as a fraction of the panel. */
   readonly panelFraction: number;
   /** One-line rows for quick review instead of full sidebar cards. */
@@ -33,6 +50,9 @@ interface ThreadDockState {
   setActiveTab: (id: string) => void;
   assignThreads: (threadKeys: ReadonlyArray<string>, tabId: string) => void;
   unassignThreads: (threadKeys: ReadonlyArray<string>) => void;
+  setTabRules: (tabId: string, rules: ReadonlyArray<ThreadDockRule>) => void;
+  /** Lets rules sort these threads again. */
+  releaseSidebarThreads: (threadKeys: ReadonlyArray<string>) => void;
   setPanelFraction: (fraction: number) => void;
   registerVisibleDock: () => () => void;
   setCompactRows: (compact: boolean) => void;
@@ -59,6 +79,7 @@ export const useThreadDockStore = create<ThreadDockState>()(
       tabs: [],
       activeTabId: null,
       tabIdByThreadKey: {},
+      sidebarThreadKeys: {},
       panelFraction: DEFAULT_FRACTION,
       compactRows: false,
       visibleDockCount: 0,
@@ -98,15 +119,34 @@ export const useThreadDockStore = create<ThreadDockState>()(
         set((state) => {
           if (!state.tabs.some((tab) => tab.id === tabId) || threadKeys.length === 0) return state;
           const tabIdByThreadKey = { ...state.tabIdByThreadKey };
-          for (const key of threadKeys) tabIdByThreadKey[key] = tabId;
-          return { tabIdByThreadKey };
+          const sidebarThreadKeys = { ...state.sidebarThreadKeys };
+          for (const key of threadKeys) {
+            tabIdByThreadKey[key] = tabId;
+            delete sidebarThreadKeys[key];
+          }
+          return { tabIdByThreadKey, sidebarThreadKeys };
         }),
       unassignThreads: (threadKeys) =>
         set((state) => {
-          if (!threadKeys.some((key) => key in state.tabIdByThreadKey)) return state;
+          if (threadKeys.length === 0) return state;
           const tabIdByThreadKey = { ...state.tabIdByThreadKey };
-          for (const key of threadKeys) delete tabIdByThreadKey[key];
-          return { tabIdByThreadKey };
+          const sidebarThreadKeys = { ...state.sidebarThreadKeys };
+          for (const key of threadKeys) {
+            delete tabIdByThreadKey[key];
+            sidebarThreadKeys[key] = true;
+          }
+          return { tabIdByThreadKey, sidebarThreadKeys };
+        }),
+      setTabRules: (tabId, rules) =>
+        set((state) => ({
+          tabs: state.tabs.map((tab) => (tab.id === tabId ? { ...tab, rules } : tab)),
+        })),
+      releaseSidebarThreads: (threadKeys) =>
+        set((state) => {
+          if (!threadKeys.some((key) => key in state.sidebarThreadKeys)) return state;
+          const sidebarThreadKeys = { ...state.sidebarThreadKeys };
+          for (const key of threadKeys) delete sidebarThreadKeys[key];
+          return { sidebarThreadKeys };
         }),
       setPanelFraction: (fraction) => set({ panelFraction: clampFraction(fraction) }),
       setCompactRows: (compactRows) => set({ compactRows }),
@@ -131,6 +171,7 @@ export const useThreadDockStore = create<ThreadDockState>()(
         tabs: state.tabs,
         activeTabId: state.activeTabId,
         tabIdByThreadKey: state.tabIdByThreadKey,
+        sidebarThreadKeys: state.sidebarThreadKeys,
         panelFraction: state.panelFraction,
         compactRows: state.compactRows,
       }),
@@ -138,7 +179,6 @@ export const useThreadDockStore = create<ThreadDockState>()(
   ),
 );
 
-/** Threads assigned to any tab, for the sidebar to leave out of Pinned/Active. */
-export function useDockedThreadKeys(): Readonly<Record<string, string>> {
-  return useThreadDockStore((state) => state.tabIdByThreadKey);
+export function newThreadDockRuleId(): string {
+  return `rule-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }

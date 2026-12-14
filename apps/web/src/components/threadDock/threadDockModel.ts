@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import {
@@ -15,6 +14,7 @@ import { useQuietThreadShells } from "../../state/entities";
 import { useThreadDockStore, type ThreadDockTab } from "../../threadDockStore";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
+import { resolveDockAssignments, threadDockKey } from "./threadDockRules";
 
 export interface ThreadDockThread {
   readonly key: string;
@@ -43,18 +43,21 @@ function rank(thread: ThreadDockThread): number {
   return 2;
 }
 
-function threadKeyOf(thread: Pick<EnvironmentThreadShell, "environmentId" | "id">): string {
-  return scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-}
-
 /**
  * The threads each dock tab lists. A docked thread lists in its tab when it is not snoozed,
  * settled or working; the sidebar lists it in those shelves otherwise (see Sidebar.tsx).
  */
 export function useThreadDockModel(): ReadonlyArray<ThreadDockTabModel> {
   const tabs = useThreadDockStore((state) => state.tabs);
-  const tabIdByThreadKey = useThreadDockStore((state) => state.tabIdByThreadKey);
+  const manualTabIdByThreadKey = useThreadDockStore((state) => state.tabIdByThreadKey);
+  const sidebarThreadKeys = useThreadDockStore((state) => state.sidebarThreadKeys);
   const threads = useQuietThreadShells();
+  const tabIdByThreadKey = resolveDockAssignments({
+    threads,
+    tabs,
+    tabIdByThreadKey: manualTabIdByThreadKey,
+    sidebarThreadKeys,
+  });
   const lastVisitedById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const nowMinute = useNowMinute();
   // The Working shelf's exit grace ends on a timer; re-read when it does.
@@ -63,7 +66,7 @@ export function useThreadDockModel(): ReadonlyArray<ThreadDockTabModel> {
   const now = nowMinute;
   const byTab = new Map<string, ThreadDockThread[]>();
   for (const thread of threads) {
-    const key = threadKeyOf(thread);
+    const key = threadDockKey(thread);
     const tabId = tabIdByThreadKey[key];
     if (tabId === undefined) continue;
     if (thread.archivedAt != null || thread.deletedAt != null) continue;
