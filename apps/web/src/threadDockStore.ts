@@ -36,6 +36,8 @@ interface ThreadDockState {
   readonly sidebarThreadKeys: Readonly<Record<string, true>>;
   /** Height of the dock in the right panel, as a fraction of the panel. */
   readonly panelFraction: number;
+  /** Thread groups collapsed in the dock, by group id. */
+  readonly collapsedGroupIds: Readonly<Record<string, true>>;
   /** One-line rows for quick review instead of full sidebar cards. */
   readonly compactRows: boolean;
   /** Mounted, open docks. The floating bar shows when none is visible. Not persisted. */
@@ -56,6 +58,7 @@ interface ThreadDockState {
   setPanelFraction: (fraction: number) => void;
   registerVisibleDock: () => () => void;
   setCompactRows: (compact: boolean) => void;
+  toggleGroupCollapsed: (groupId: string) => void;
   setDockListElement: (element: HTMLElement | null) => void;
   registerRowHost: () => () => void;
 }
@@ -82,6 +85,7 @@ export const useThreadDockStore = create<ThreadDockState>()(
       sidebarThreadKeys: {},
       panelFraction: DEFAULT_FRACTION,
       compactRows: false,
+      collapsedGroupIds: {},
       visibleDockCount: 0,
       dockListElement: null,
       rowHostCount: 0,
@@ -150,6 +154,13 @@ export const useThreadDockStore = create<ThreadDockState>()(
         }),
       setPanelFraction: (fraction) => set({ panelFraction: clampFraction(fraction) }),
       setCompactRows: (compactRows) => set({ compactRows }),
+      toggleGroupCollapsed: (groupId) =>
+        set((state) => {
+          const collapsedGroupIds = { ...state.collapsedGroupIds };
+          if (collapsedGroupIds[groupId]) delete collapsedGroupIds[groupId];
+          else collapsedGroupIds[groupId] = true;
+          return { collapsedGroupIds };
+        }),
       setDockListElement: (dockListElement) => set({ dockListElement }),
       registerRowHost: () => {
         set((state) => ({ rowHostCount: state.rowHostCount + 1 }));
@@ -174,6 +185,7 @@ export const useThreadDockStore = create<ThreadDockState>()(
         sidebarThreadKeys: state.sidebarThreadKeys,
         panelFraction: state.panelFraction,
         compactRows: state.compactRows,
+        collapsedGroupIds: state.collapsedGroupIds,
       }),
     },
   ),

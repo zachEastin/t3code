@@ -127,6 +127,7 @@ import {
 } from "../sidebarProjectGrouping";
 import { sidebarInboxReturns } from "../sidebarInboxReturns";
 import { useDockedThreadKeys, withDockProjectItems } from "./threadDock/threadDockRules";
+import { useThreadDockStore } from "../threadDockStore";
 import { DockedThreadRow, ThreadDockSidebarRows } from "./threadDock/ThreadDockSidebarRows";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
 import {
@@ -1265,6 +1266,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
+  const dockCollapsedGroupIds = useThreadDockStore((state) => state.collapsedGroupIds);
+  const toggleDockGroupCollapsed = useThreadDockStore((state) => state.toggleGroupCollapsed);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
@@ -3527,14 +3530,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   // Rows for the thread dock: the same row and handlers, portaled into the right panel.
   const dockRowLayout = withDockProjectItems(rowLayout);
-  const renderDockRow = (thread: EnvironmentThreadShell, compact: boolean) => {
+  const allDockGroupThreads = threads;
+  const renderDockRow = (
+    thread: EnvironmentThreadShell,
+    compact: boolean,
+    inGroup?: { readonly last: boolean; readonly active: boolean },
+  ) => {
     const threadKey = threadShellKey(thread);
     const projectKey = `${thread.environmentId}:${thread.projectId}` as const;
     return (
       <DockedThreadRow
         key={threadKey}
         thread={thread}
-        variant={compact ? "slim" : "card"}
+        variant={inGroup ? "outline" : compact ? "slim" : "card"}
+        lastInGroup={inGroup?.last}
+        activeGroup={inGroup?.active}
         inlineProjectName={compact}
         layout={dockRowLayout}
         section="active"
@@ -3584,10 +3594,112 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       />
     );
   };
+  // Threads that share a group list under its heading, as in the sidebar. The heading sits where
+  // the group's first thread ranks in the tab.
+  const renderDockRows = (threads: ReadonlyArray<EnvironmentThreadShell>, compact: boolean) => {
+    const membersByGroup = new Map<string, EnvironmentThreadShell[]>();
+    for (const thread of threads) {
+      if (!thread.group) continue;
+      const members = membersByGroup.get(thread.group.id);
+      if (members) members.push(thread);
+      else membersByGroup.set(thread.group.id, [thread]);
+    }
+    const nodes: ReactNode[] = [];
+    const listedGroups = new Set<string>();
+    for (const thread of threads) {
+      const group = thread.group;
+      if (!group) {
+        nodes.push(renderDockRow(thread, compact));
+        continue;
+      }
+      if (listedGroups.has(group.id)) continue;
+      listedGroups.add(group.id);
+      const members = membersByGroup.get(group.id) ?? [thread];
+      const collapsed = dockCollapsedGroupIds[group.id] === true;
+      const active = members.some((member) => threadShellKey(member) === routeThreadKey);
+      const outline = {
+        id: `group:docked:${group.id}`,
+        group,
+        members,
+        partial: false,
+        section: "active" as const,
+        active,
+        collapsed,
+        sharedWakeAt: null,
+      };
+      nodes.push(
+        <SidebarThreadGroup
+          key={outline.id}
+          outline={outline}
+          canEdit={canOperateThreads(members)}
+          canSettle={canOperateThreads(members, true)}
+          canPin={
+            members.every((member) => serverConfigs.has(member.environmentId)) &&
+            canOperateThreads(members)
+          }
+          onPin={() => {
+            if (!checkThreadOperations(members)) return;
+            // Each pin goes to the top of Pinned, so pin the last thread first.
+            for (const member of members.toReversed())
+              attemptPin(scopeThreadRef(member.environmentId, member.id));
+          }}
+          contextDrag={false}
+          draggable={false}
+          timestampFormat={timestampFormat}
+          snoozeNow={snoozeNow}
+          onSnooze={(choice) => void snoozeThreads(members, choice)}
+          onWake={() => {
+            if (!checkThreadOperations(members, true)) return;
+            for (const member of members)
+              attemptUnsnooze(scopeThreadRef(member.environmentId, member.id));
+          }}
+          onToggle={() => toggleDockGroupCollapsed(group.id)}
+          onSettle={() => {
+            if (!checkThreadOperations(members, true)) return;
+            settleThreads(members.map(threadShellKey));
+          }}
+          newThreadDestinations={() =>
+            threadGroupDestinations({
+              members: allDockGroupThreads.filter(
+                (t) => t.group?.id === group.id && t.archivedAt === null,
+              ),
+              projectLabel: (projectRef) => {
+                const key = `${projectRef.environmentId}:${projectRef.projectId}` as const;
+                const project = projectByKey.get(key);
+                return project &&
+                  project.archivedAt == null &&
+                  connectedEnvironmentIds.includes(projectRef.environmentId) &&
+                  readEnvironmentThreadGroupsEnabled(projectRef.environmentId) &&
+                  readEnvironmentScope(projectRef.environmentId, AuthOrchestrationOperateScope)
+                  ? (projectDisplayNameByKey.get(key) ?? project.title)
+                  : null;
+              },
+              environmentLabel: (environmentId) => environmentLabelById.get(environmentId) ?? null,
+            })
+          }
+          onNewThread={(projectRef) => void handleNewThread(projectRef, { group })}
+          onEdit={(kind) => {
+            const groupMembers = allDockGroupThreads.filter(
+              (t) => t.group?.id === group.id && t.archivedAt === null,
+            );
+            if (checkThreadOperations(groupMembers))
+              openThreadGroupDialog({ kind, group, threads: groupMembers });
+          }}
+        />,
+      );
+      const shown = collapsed
+        ? members.filter((member) => threadShellKey(member) === routeThreadKey)
+        : members;
+      shown.forEach((member, index) =>
+        nodes.push(renderDockRow(member, compact, { last: index === shown.length - 1, active })),
+      );
+    }
+    return nodes;
+  };
 
   return (
     <SidebarFolderDrop>
-      <ThreadDockSidebarRows renderRow={renderDockRow} />
+      <ThreadDockSidebarRows renderRows={renderDockRows} />
       <SidebarChromeHeader isElectron={isElectron} />
       <SidebarContent
         ref={sidebarContentRef}

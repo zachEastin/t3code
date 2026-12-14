@@ -49,7 +49,10 @@ export function DockedThreadRow(props: Omit<RowProps, "sortable">) {
  * the dock. While no sidebar is mounted the dock falls back to its own compact rows.
  */
 export function ThreadDockSidebarRows(props: {
-  readonly renderRow: (thread: EnvironmentThreadShell, compact: boolean) => ReactNode;
+  readonly renderRows: (
+    threads: ReadonlyArray<EnvironmentThreadShell>,
+    compact: boolean,
+  ) => ReadonlyArray<ReactNode>;
 }) {
   const element = useThreadDockStore((state) => state.dockListElement);
   const compact = useThreadDockStore((state) => state.compactRows);
@@ -63,7 +66,10 @@ export function ThreadDockSidebarRows(props: {
   const active = models.find((model) => model.tab.id === activeTabId) ?? models[0];
   if (element === null || active === undefined) return null;
   return createPortal(
-    active.threads.map((entry) => props.renderRow(entry.thread, compact)),
+    props.renderRows(
+      active.threads.map((entry) => entry.thread),
+      compact,
+    ),
     element,
   );
 }
