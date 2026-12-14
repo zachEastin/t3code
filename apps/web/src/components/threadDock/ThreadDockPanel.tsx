@@ -1,0 +1,216 @@
+import { ChevronsDownUpIcon, ChevronsUpDownIcon, PlusIcon, XIcon } from "lucide-react";
+import { useGT } from "gt-react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+
+import { cn } from "~/lib/utils";
+
+import { useThreadDockStore } from "../../threadDockStore";
+import { ThreadDockBadges, ThreadDockThreadList } from "./ThreadDockRows";
+import { threadDockTargetProps } from "./threadDockDrag";
+import { useThreadDockModel, type ThreadDockTabModel } from "./threadDockModel";
+
+const DROP_HIGHLIGHT =
+  "data-[thread-context-over]:bg-accent data-[thread-context-over]:ring-2 data-[thread-context-over]:ring-inset data-[thread-context-over]:ring-ring/60";
+
+function DockTab(props: {
+  readonly model: ThreadDockTabModel;
+  readonly active: boolean;
+  readonly editing: boolean;
+  readonly onStartEdit: () => void;
+  readonly onEndEdit: () => void;
+}) {
+  const gt = useGT();
+  const { tab } = props.model;
+  const setActiveTab = useThreadDockStore((state) => state.setActiveTab);
+  const renameTab = useThreadDockStore((state) => state.renameTab);
+  const removeTab = useThreadDockStore((state) => state.removeTab);
+  const [draft, setDraft] = useState(tab.name);
+  const commit = () => {
+    renameTab(tab.id, draft);
+    props.onEndEdit();
+  };
+
+  return (
+    <div
+      {...threadDockTargetProps(`tab:${tab.id}`)}
+      role="tab"
+      aria-selected={props.active}
+      className={cn(
+        "group/dock-tab relative flex h-7 min-w-0 max-w-44 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs transition-colors",
+        props.active
+          ? "bg-accent text-foreground"
+          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+        DROP_HIGHLIGHT,
+      )}
+      onClick={() => setActiveTab(tab.id)}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse" && event.buttons === 0) setActiveTab(tab.id);
+      }}
+      onDoubleClick={props.onStartEdit}
+    >
+      {props.editing ? (
+        <input
+          autoFocus
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onFocus={(event) => event.target.select()}
+          onBlur={commit}
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commit();
+            if (event.key === "Escape") {
+              setDraft(tab.name);
+              props.onEndEdit();
+            }
+          }}
+          className="h-5 w-24 min-w-0 rounded-sm bg-background px-1 text-xs text-foreground outline-none ring-1 ring-inset ring-ring"
+        />
+      ) : (
+        <span className="min-w-0 truncate font-medium">{tab.name}</span>
+      )}
+      <ThreadDockBadges
+        needsYouCount={props.model.needsYouCount}
+        unreadCount={props.model.unreadCount}
+      />
+      {!props.editing ? (
+        <button
+          type="button"
+          aria-label={gt`Remove tab ${{ name: tab.name }}`}
+          className="-mr-1 hidden size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground group-hover/dock-tab:inline-flex"
+          onClick={(event) => {
+            event.stopPropagation();
+            removeTab(tab.id);
+          }}
+        >
+          <XIcon className="size-3" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The thread dock, docked to the bottom of the right panel. Its top edge resizes it.
+ */
+export function ThreadDockPanel(props: { readonly open: boolean }) {
+  const gt = useGT();
+  const models = useThreadDockModel();
+  const activeTabId = useThreadDockStore((state) => state.activeTabId);
+  const createTab = useThreadDockStore((state) => state.createTab);
+  const panelFraction = useThreadDockStore((state) => state.panelFraction);
+  const setPanelFraction = useThreadDockStore((state) => state.setPanelFraction);
+  const registerVisibleDock = useThreadDockStore((state) => state.registerVisibleDock);
+  const compactRows = useThreadDockStore((state) => state.compactRows);
+  const setCompactRows = useThreadDockStore((state) => state.setCompactRows);
+  const rowHostCount = useThreadDockStore((state) => state.rowHostCount);
+  const setDockListElement = useThreadDockStore((state) => state.setDockListElement);
+  const [editingTabId, setEditingTabId] = useState<string | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an open dock hides the floating bar
+  useEffect(
+    () => (props.open ? registerVisibleDock() : undefined),
+    [props.open, registerVisibleDock],
+  );
+
+  const active = models.find((model) => model.tab.id === activeTabId) ?? models[0] ?? null;
+
+  const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const root = rootRef.current;
+    const container = root?.parentElement;
+    if (!root || !container || event.button !== 0) return;
+    event.preventDefault();
+    const bounds = container.getBoundingClientRect();
+    const move = (moveEvent: PointerEvent) =>
+      setPanelFraction((bounds.bottom - moveEvent.clientY) / bounds.height);
+    const up = () => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.body.style.removeProperty("cursor");
+    };
+    document.body.style.cursor = "row-resize";
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+  };
+
+  return (
+    <div
+      ref={rootRef}
+      data-thread-dock=""
+      className="@container/dock relative flex min-h-36 shrink-0 flex-col border-t border-border bg-background"
+      style={{ height: `${panelFraction * 100}%` }}
+    >
+      <div
+        aria-hidden
+        className="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize"
+        onPointerDown={startResize}
+        onDoubleClick={() => setPanelFraction(0.34)}
+      />
+      <div
+        role="tablist"
+        aria-label={gt`Thread dock`}
+        className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto px-2 [scrollbar-width:none]"
+      >
+        {models.map((model) => (
+          <DockTab
+            key={model.tab.id}
+            model={model}
+            active={model.tab.id === active?.tab.id}
+            editing={editingTabId === model.tab.id}
+            onStartEdit={() => setEditingTabId(model.tab.id)}
+            onEndEdit={() => setEditingTabId(null)}
+          />
+        ))}
+        <button
+          type="button"
+          aria-label={gt`New tab`}
+          className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+          onClick={() => setEditingTabId(createTab(gt`New tab`))}
+        >
+          <PlusIcon className="size-3.5" />
+        </button>
+        <span className="flex-1" />
+        {models.length > 0 ? (
+          <button
+            type="button"
+            aria-label={compactRows ? gt`Show full thread rows` : gt`Show compact thread rows`}
+            aria-pressed={compactRows}
+            className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+            onClick={() => setCompactRows(!compactRows)}
+          >
+            {compactRows ? (
+              <ChevronsUpDownIcon className="size-3.5" />
+            ) : (
+              <ChevronsDownUpIcon className="size-3.5" />
+            )}
+          </button>
+        ) : null}
+      </div>
+      {active ? (
+        <div
+          {...threadDockTargetProps(`tab:${active.tab.id}`)}
+          className={cn("min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5", DROP_HIGHLIGHT)}
+        >
+          {rowHostCount > 0 && active.threads.length > 0 ? (
+            // The sidebar renders its own rows here, with their menus and hover cards.
+            <div ref={setDockListElement} className="flex flex-col gap-px" />
+          ) : (
+            <ThreadDockThreadList model={active} />
+          )}
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-xs text-muted-foreground/70">
+          <span>{gt`Make a tab, then drag threads from the sidebar onto it.`}</span>
+          <button
+            type="button"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-2.5 py-1 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            onClick={() => setEditingTabId(createTab(gt`New tab`))}
+          >
+            <PlusIcon className="size-3" />
+            {gt`New tab`}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

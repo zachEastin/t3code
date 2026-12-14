@@ -1,4 +1,5 @@
 import { msg, T, useGT, useMessages } from "gt-react";
+import { ThreadDockPanel } from "./threadDock/ThreadDockPanel";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import {
   preloadPullRequestDetailPanel,
@@ -2010,6 +2011,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           props.children
         )}
       </div>
+      <ThreadDockPanel open={props.open ?? true} />
     </PreviewPanelShell>
   );
 }
