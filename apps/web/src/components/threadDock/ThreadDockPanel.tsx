@@ -65,9 +65,6 @@ function DockTab(props: {
         DROP_HIGHLIGHT,
       )}
       onClick={() => setActiveTab(tab.id)}
-      onPointerEnter={(event) => {
-        if (event.pointerType === "mouse" && event.buttons === 0) setActiveTab(tab.id);
-      }}
       onDoubleClick={props.onStartEdit}
       onContextMenu={(event) => {
         event.preventDefault();
