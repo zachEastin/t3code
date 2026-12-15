@@ -3711,6 +3711,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         <DockedGroupHeading key={outline.id} members={members} name={group.name}>
           <SidebarThreadGroup
             outline={outline}
+            tint={groupTintEnabled ? groupIconColor(group.icon) : undefined}
             canEdit={canOperateThreads(members)}
             canSettle={canOperateThreads(members, true)}
             canPin={
