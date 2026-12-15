@@ -145,14 +145,18 @@ export interface ThreadActionMenuState {
 }
 
 /**
- * The sidebar row menu leaves out header-only actions such as Find and Auto-settle. Group choices
- * open the group dialog, which lists the groups itself.
+ * The sidebar row menu leaves out header-only actions such as Find. Group choices open the group
+ * dialog, which lists the groups itself.
  */
 export type SidebarThreadMenuState = Omit<
   ThreadActionMenuState,
   "canFind" | "autoSettleEnabled" | "groups" | "supports"
 > & {
-  readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut">;
+  /** Set with `supports.autoSettleOptOut` to offer Auto-settle behavior. */
+  readonly autoSettleEnabled?: boolean;
+  readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut"> & {
+    readonly autoSettleOptOut?: boolean;
+  };
   /** Delete asks first only while the confirm setting is on, so only then does it read Delete…. */
   readonly confirmsDelete: boolean;
 };
@@ -409,6 +413,26 @@ export function buildSidebarThreadMenuItems(
                 id: "settle" as const,
                 label: resolve(msg({ context: "verb, settle the thread" })`Settle`),
               },
+        ]
+      : []),
+    ...(state.supports.autoSettleOptOut && state.autoSettleEnabled !== undefined
+      ? [
+          {
+            id: "auto-settle" as const,
+            label: resolve(msg("Auto-settle behavior")),
+            children: [
+              {
+                id: "auto-settle:enabled" as const,
+                label: resolve(msg("Follow settings")),
+                checked: state.autoSettleEnabled,
+              },
+              {
+                id: "auto-settle:disabled" as const,
+                label: resolve(msg({ context: "auto-settle never" })`Never`),
+                checked: !state.autoSettleEnabled,
+              },
+            ],
+          },
         ]
       : []),
     ...(state.hasCompletedRun && !state.isRunning

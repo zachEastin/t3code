@@ -92,18 +92,28 @@ export function installThreadDockDropListener(
 
 /** Drag a dock row: onto the sidebar, another tab, or the composer as context. */
 export function startDockThreadDrag(event: PointerEvent, thread: ScopedThreadRef, title: string) {
-  if (!event.isPrimary || event.button !== 0 || event.pointerType === "touch") return;
+  return startDockThreadsDrag(event, [{ ...thread, title }], title);
+}
+
+/** Drag several dock threads at once, such as a group under its heading. */
+export function startDockThreadsDrag(
+  event: PointerEvent,
+  threads: ReadonlyArray<ThreadContextDropRef>,
+  title: string,
+) {
+  const first = threads[0];
+  if (!first || !event.isPrimary || event.button !== 0 || event.pointerType === "touch") return;
   return new SidebarPointerSensor({
     event,
-    active: scopedThreadKey(thread),
+    active: scopedThreadKey(first),
     options: {
       distance: 6,
       onAttach: () => {},
       onFinish: endThreadContextDrag,
-      onDrop: (point) => dropThreadContext(point, [{ ...thread, title }]),
+      onDrop: (point) => dropThreadContext(point, threads),
     },
     onStart: () => {},
-    onMove: (point) => moveThreadContextDrag(point, { title, count: 1 }),
+    onMove: (point) => moveThreadContextDrag(point, { title, count: threads.length }),
     onPending: () => {},
     onAbort: () => {},
     onCancel: () => {},

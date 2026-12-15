@@ -104,6 +104,9 @@ describe("buildSidebarThreadMenuItems", () => {
       ]);
     expect(disabled(items)).toEqual([
       "pin",
+      "auto-settle",
+      "auto-settle:enabled",
+      "auto-settle:disabled",
       "rename",
       "regenerate-title",
       "organize",

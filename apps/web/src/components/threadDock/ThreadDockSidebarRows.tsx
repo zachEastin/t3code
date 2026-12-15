@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { useThreadShell } from "../../state/entities";
 import { useThreadDockStore } from "../../threadDockStore";
 import { SidebarThreadRow } from "../sidebar/SidebarThreadRow";
-import { startDockThreadDrag } from "./threadDockDrag";
+import { startDockThreadDrag, startDockThreadsDrag } from "./threadDockDrag";
 import { useThreadDockModel } from "./threadDockModel";
 
 type RowProps = ComponentProps<typeof SidebarThreadRow>;
@@ -16,6 +16,34 @@ type RowProps = ComponentProps<typeof SidebarThreadRow>;
  * A sidebar row living in the dock: same menu, hover card, rename and actions, without the
  * sidebar's sorting. Dragging it moves the thread between tabs or back to the sidebar.
  */
+/** A group heading in the dock: dragging it moves every thread listed under it. */
+export function DockedGroupHeading(props: {
+  readonly members: ReadonlyArray<EnvironmentThreadShell>;
+  readonly name: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div
+      data-thread-dock-group=""
+      onPointerDown={(event) => {
+        // The heading toggles on click; its menu button and the menu stay clickable.
+        if ((event.target as HTMLElement).closest("[aria-haspopup],input,a,[role=menuitem]"))
+          return;
+        startDockThreadsDrag(
+          event.nativeEvent,
+          props.members.map((member) => ({
+            ...scopeThreadRef(member.environmentId, member.id),
+            title: member.title,
+          })),
+          props.name,
+        );
+      }}
+    >
+      {props.children}
+    </div>
+  );
+}
+
 export function DockedThreadRow(props: Omit<RowProps, "sortable">) {
   // Like the sidebar's sortable row: the list arranges quiet shells; the live one re-renders here.
   const liveThread = useThreadShell(scopeThreadRef(props.thread.environmentId, props.thread.id));

@@ -128,7 +128,11 @@ import {
 import { sidebarInboxReturns } from "../sidebarInboxReturns";
 import { useDockedThreadKeys, withDockProjectItems } from "./threadDock/threadDockRules";
 import { useThreadDockStore } from "../threadDockStore";
-import { DockedThreadRow, ThreadDockSidebarRows } from "./threadDock/ThreadDockSidebarRows";
+import {
+  DockedGroupHeading,
+  DockedThreadRow,
+  ThreadDockSidebarRows,
+} from "./threadDock/ThreadDockSidebarRows";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
 import {
   getThreadKeysToDeselectAfterDelete,
@@ -164,6 +168,7 @@ import {
   useServerConfigs,
   useQuietThreadShells,
   readEnvironmentThreadGroupsEnabled,
+  readEnvironmentSupportsAutoSettleOptOut,
 } from "../state/entities";
 import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -1025,6 +1030,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     markThreadUnread,
     archiveThread,
     deleteThread,
+    setThreadAutoSettle,
   } = useThreadActions();
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
@@ -3196,6 +3202,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               branch: thread.branch ?? null,
               isPinned,
               isSettled,
+              autoSettleEnabled: thread.autoSettleDisabledAt == null,
               isSnoozed,
               canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
               isRegeneratingTitle,
@@ -3221,6 +3228,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 snooze: configLoaded,
                 pinning: configLoaded,
                 titleRegeneration: configLoaded,
+                autoSettleOptOut: readEnvironmentSupportsAutoSettleOptOut(thread.environmentId),
               },
               snoozePresets,
               confirmsDelete: confirmThreadDelete,
@@ -3274,6 +3282,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "unpin":
             attemptUnpin(threadRef);
             return;
+          case "auto-settle:enabled":
+          case "auto-settle:disabled": {
+            const result = await setThreadAutoSettle(
+              threadRef,
+              clicked.value === "auto-settle:enabled",
+            );
+            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+              toastManager.add(
+                stackedThreadToast({
+                  type: "error",
+                  title: gt`Failed to update auto-settle`,
+                  description:
+                    thrownErrorMessage(squashAtomCommandFailure(result), m) ??
+                    gt`An error occurred.`,
+                }),
+              );
+            }
+            return;
+          }
           case "turn-into-project": {
             const result = await turnThreadIntoProject(threadRef);
             if (result._tag === "Success") {
@@ -3628,64 +3655,66 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         sharedWakeAt: null,
       };
       nodes.push(
-        <SidebarThreadGroup
-          key={outline.id}
-          outline={outline}
-          canEdit={canOperateThreads(members)}
-          canSettle={canOperateThreads(members, true)}
-          canPin={
-            members.every((member) => serverConfigs.has(member.environmentId)) &&
-            canOperateThreads(members)
-          }
-          onPin={() => {
-            if (!checkThreadOperations(members)) return;
-            // Each pin goes to the top of Pinned, so pin the last thread first.
-            for (const member of members.toReversed())
-              attemptPin(scopeThreadRef(member.environmentId, member.id));
-          }}
-          contextDrag={false}
-          draggable={false}
-          timestampFormat={timestampFormat}
-          snoozeNow={snoozeNow}
-          onSnooze={(choice) => void snoozeThreads(members, choice)}
-          onWake={() => {
-            if (!checkThreadOperations(members, true)) return;
-            for (const member of members)
-              attemptUnsnooze(scopeThreadRef(member.environmentId, member.id));
-          }}
-          onToggle={() => toggleDockGroupCollapsed(group.id)}
-          onSettle={() => {
-            if (!checkThreadOperations(members, true)) return;
-            settleThreads(members.map(threadShellKey));
-          }}
-          newThreadDestinations={() =>
-            threadGroupDestinations({
-              members: allDockGroupThreads.filter(
+        <DockedGroupHeading key={outline.id} members={members} name={group.name}>
+          <SidebarThreadGroup
+            outline={outline}
+            canEdit={canOperateThreads(members)}
+            canSettle={canOperateThreads(members, true)}
+            canPin={
+              members.every((member) => serverConfigs.has(member.environmentId)) &&
+              canOperateThreads(members)
+            }
+            onPin={() => {
+              if (!checkThreadOperations(members)) return;
+              // Each pin goes to the top of Pinned, so pin the last thread first.
+              for (const member of members.toReversed())
+                attemptPin(scopeThreadRef(member.environmentId, member.id));
+            }}
+            contextDrag={false}
+            draggable={false}
+            timestampFormat={timestampFormat}
+            snoozeNow={snoozeNow}
+            onSnooze={(choice) => void snoozeThreads(members, choice)}
+            onWake={() => {
+              if (!checkThreadOperations(members, true)) return;
+              for (const member of members)
+                attemptUnsnooze(scopeThreadRef(member.environmentId, member.id));
+            }}
+            onToggle={() => toggleDockGroupCollapsed(group.id)}
+            onSettle={() => {
+              if (!checkThreadOperations(members, true)) return;
+              settleThreads(members.map(threadShellKey));
+            }}
+            newThreadDestinations={() =>
+              threadGroupDestinations({
+                members: allDockGroupThreads.filter(
+                  (t) => t.group?.id === group.id && t.archivedAt === null,
+                ),
+                projectLabel: (projectRef) => {
+                  const key = `${projectRef.environmentId}:${projectRef.projectId}` as const;
+                  const project = projectByKey.get(key);
+                  return project &&
+                    project.archivedAt == null &&
+                    connectedEnvironmentIds.includes(projectRef.environmentId) &&
+                    readEnvironmentThreadGroupsEnabled(projectRef.environmentId) &&
+                    readEnvironmentScope(projectRef.environmentId, AuthOrchestrationOperateScope)
+                    ? (projectDisplayNameByKey.get(key) ?? project.title)
+                    : null;
+                },
+                environmentLabel: (environmentId) =>
+                  environmentLabelById.get(environmentId) ?? null,
+              })
+            }
+            onNewThread={(projectRef) => void handleNewThread(projectRef, { group })}
+            onEdit={(kind) => {
+              const groupMembers = allDockGroupThreads.filter(
                 (t) => t.group?.id === group.id && t.archivedAt === null,
-              ),
-              projectLabel: (projectRef) => {
-                const key = `${projectRef.environmentId}:${projectRef.projectId}` as const;
-                const project = projectByKey.get(key);
-                return project &&
-                  project.archivedAt == null &&
-                  connectedEnvironmentIds.includes(projectRef.environmentId) &&
-                  readEnvironmentThreadGroupsEnabled(projectRef.environmentId) &&
-                  readEnvironmentScope(projectRef.environmentId, AuthOrchestrationOperateScope)
-                  ? (projectDisplayNameByKey.get(key) ?? project.title)
-                  : null;
-              },
-              environmentLabel: (environmentId) => environmentLabelById.get(environmentId) ?? null,
-            })
-          }
-          onNewThread={(projectRef) => void handleNewThread(projectRef, { group })}
-          onEdit={(kind) => {
-            const groupMembers = allDockGroupThreads.filter(
-              (t) => t.group?.id === group.id && t.archivedAt === null,
-            );
-            if (checkThreadOperations(groupMembers))
-              openThreadGroupDialog({ kind, group, threads: groupMembers });
-          }}
-        />,
+              );
+              if (checkThreadOperations(groupMembers))
+                openThreadGroupDialog({ kind, group, threads: groupMembers });
+            }}
+          />
+        </DockedGroupHeading>,
       );
       const shown = collapsed
         ? members.filter((member) => threadShellKey(member) === routeThreadKey)
