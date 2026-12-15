@@ -2241,6 +2241,36 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }
     })();
   };
+  // Offered when every member's server has the per-thread auto-settle opt-out.
+  const groupAutoSettleHandler = (members: readonly EnvironmentThreadShell[]) =>
+    members.length > 0 &&
+    members.every((member) => readEnvironmentSupportsAutoSettleOptOut(member.environmentId))
+      ? (enabled: boolean) => void setGroupAutoSettle(members, enabled)
+      : undefined;
+  const setGroupAutoSettle = async (
+    members: readonly EnvironmentThreadShell[],
+    enabled: boolean,
+  ) => {
+    if (!checkThreadOperations(members)) return;
+    const results = await Promise.all(
+      members.map((member) =>
+        setThreadAutoSettle(scopeThreadRef(member.environmentId, member.id), enabled),
+      ),
+    );
+    const failed = results.find(
+      (result) => result._tag === "Failure" && !isAtomCommandInterrupted(result),
+    );
+    if (failed?._tag === "Failure") {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Failed to update auto-settle`,
+          description:
+            thrownErrorMessage(squashAtomCommandFailure(failed), m) ?? gt`An error occurred.`,
+        }),
+      );
+    }
+  };
   const pinThreadGroup = useStableCallback((outlineId: string) => {
     const outline = groupOutlines.get(outlineId);
     if (!outline) return;
@@ -3734,6 +3764,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         <DockedGroupHeading key={outline.id} members={members} name={group.name}>
           <SidebarThreadGroup
             outline={outline}
+            onAutoSettle={groupAutoSettleHandler(members)}
             tint={groupTintEnabled ? groupIconColor(group.icon) : undefined}
             canEdit={canOperateThreads(members)}
             canSettle={canOperateThreads(members, true)}
@@ -4200,6 +4231,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           <SidebarThreadGroup
                             key={outline.id}
                             outline={outline}
+                            onAutoSettle={groupAutoSettleHandler(outline.members)}
                             tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
                             canEdit={canOperateThreads(outline.members)}
                             canSettle={canOperateThreads(outline.members, true)}

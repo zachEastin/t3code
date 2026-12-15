@@ -38,6 +38,7 @@ import {
   SquarePenIcon,
   Undo2Icon,
   UngroupIcon,
+  TimerIcon,
 } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
@@ -68,6 +69,9 @@ import {
   MenuSubTrigger,
   MenuSubPopup,
   MenuItemDetail,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuRadioItemIndicator,
 } from "../ui/menu";
 
 type Thread = EnvironmentThreadShell;
@@ -259,6 +263,8 @@ export function SidebarThreadGroup(props: {
   newThreadDestinations: () => readonly ThreadGroupDestination[];
   onNewThread: (projectRef: ScopedProjectRef) => void;
   tint: ProjectIconColor | undefined;
+  /** Sets every member's auto-settle. Left out where a member's server has no per-thread opt-out. */
+  onAutoSettle?: ((enabled: boolean) => void) | undefined;
 }) {
   const gt = useGT();
   const { group, active, collapsed, members, id, section } = props.outline;
@@ -540,6 +546,40 @@ export function SidebarThreadGroup(props: {
               </MenuSubPopup>
             </MenuSub>
           )}
+          {props.onAutoSettle ? (
+            <MenuSub>
+              <MenuSubTrigger disabled={!props.canEdit}>
+                <TimerIcon />
+                <T>Auto-settle behavior</T>
+              </MenuSubTrigger>
+              <MenuSubPopup>
+                <MenuRadioGroup
+                  // Mixed members check neither choice.
+                  value={
+                    members.every((t) => t.autoSettleDisabledAt == null)
+                      ? "enabled"
+                      : members.every((t) => t.autoSettleDisabledAt != null)
+                        ? "disabled"
+                        : ""
+                  }
+                  onValueChange={(value) => props.onAutoSettle?.(value === "enabled")}
+                >
+                  <MenuRadioItem value="enabled" closeOnClick>
+                    <span className="flex items-center justify-between gap-3">
+                      <T>Follow settings</T>
+                      <MenuRadioItemIndicator />
+                    </span>
+                  </MenuRadioItem>
+                  <MenuRadioItem value="disabled" closeOnClick>
+                    <span className="flex items-center justify-between gap-3">
+                      <T context="auto-settle never">Never</T>
+                      <MenuRadioItemIndicator />
+                    </span>
+                  </MenuRadioItem>
+                </MenuRadioGroup>
+              </MenuSubPopup>
+            </MenuSub>
+          ) : null}
           <MenuSeparator />
           <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("rename")}>
             <PencilIcon />
