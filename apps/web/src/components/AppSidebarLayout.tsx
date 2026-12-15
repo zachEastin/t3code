@@ -1,4 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
+import { ThreadDockFloatingBar } from "./threadDock/ThreadDockFloatingBar";
+import { threadDockTargetProps } from "./threadDock/threadDockDrag";
 import { useGT } from "gt-react";
 import * as Schema from "effect/Schema";
 import {
@@ -489,6 +491,7 @@ export function AppSidebarLayout({
               side="left"
               collapsible="offcanvas"
               data-app-sidebar=""
+              {...threadDockTargetProps("main")}
               {...sidebarArea}
               role="navigation"
               aria-label={gt`Threads`}
@@ -512,6 +515,7 @@ export function AppSidebarLayout({
         {children}
         <BackgroundThreadAnnouncer />
         <RecentThreadSwitcher />
+        <ThreadDockFloatingBar />
         <SidebarControl showSidebar={showSidebar} />
         {isElectron ? <HistorySwipeNavigation /> : null}
       </SidebarProvider>
