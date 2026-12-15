@@ -171,6 +171,7 @@ import {
   useServerConfigs,
   useQuietThreadShells,
   readEnvironmentThreadGroupsEnabled,
+  readEnvironmentSupportsAutoSettleOptOut,
 } from "../state/entities";
 import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -1043,6 +1044,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     markThreadUnread,
     archiveThread,
     deleteThread,
+    setThreadAutoSettle,
   } = useThreadActions();
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
@@ -3276,6 +3278,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               branch: thread.branch ?? null,
               isPinned,
               isSettled,
+              autoSettleEnabled: thread.autoSettleDisabledAt == null,
               isSnoozed,
               canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
               isRegeneratingTitle,
@@ -3301,6 +3304,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 snooze: configLoaded,
                 pinning: configLoaded,
                 titleRegeneration: configLoaded,
+                autoSettleOptOut: readEnvironmentSupportsAutoSettleOptOut(thread.environmentId),
               },
               snoozePresets,
               confirmsDelete: confirmThreadDelete,
@@ -3354,6 +3358,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "unpin":
             attemptUnpin(threadRef);
             return;
+          case "auto-settle:enabled":
+          case "auto-settle:disabled": {
+            const result = await setThreadAutoSettle(
+              threadRef,
+              clicked.value === "auto-settle:enabled",
+            );
+            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+              toastManager.add(
+                stackedThreadToast({
+                  type: "error",
+                  title: gt`Failed to update auto-settle`,
+                  description:
+                    thrownErrorMessage(squashAtomCommandFailure(result), m) ??
+                    gt`An error occurred.`,
+                }),
+              );
+            }
+            return;
+          }
           case "turn-into-project": {
             const result = await turnThreadIntoProject(threadRef);
             if (result._tag === "Success") {
