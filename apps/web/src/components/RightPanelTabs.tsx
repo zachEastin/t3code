@@ -1,5 +1,10 @@
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ThreadDockPanel } from "./threadDock/ThreadDockPanel";
+import {
+  PREMERGE_TAB_TITLE,
+  PremergeTabIcon,
+  premergeSurfaceActions,
+} from "./premerge/PremergeTab";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import {
   preloadPullRequestDetailPanel,
@@ -191,6 +196,8 @@ export interface RightPanelTabsProps {
   onAddDevice: () => void;
   /** Absent where subagents are not offered (e.g. non-thread pages). */
   onAddSubagents?: (() => void) | undefined;
+  /** Absent outside a thread. */
+  onAddPremerge?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -385,6 +392,7 @@ function RightPanelEmptyState(props: {
   onAddDevice: () => void;
   /** Absent where subagents are not offered. */
   onAddSubagents?: (() => void) | undefined;
+  onAddPremerge?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -475,6 +483,7 @@ function RightPanelEmptyState(props: {
           },
         ]
       : []),
+    ...premergeSurfaceActions(props.onAddPremerge),
     ...(props.onAddSideChat
       ? [
           {
@@ -687,6 +696,8 @@ function surfaceTitle(
       return resolve(msg("Linked items"));
     case "subagents":
       return resolve(msg("Subagents"));
+    case "premerge":
+      return resolve(PREMERGE_TAB_TITLE);
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -804,6 +815,8 @@ function SurfaceIcon({
           ) : null}
         </>
       );
+    case "premerge":
+      return <PremergeTabIcon />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1446,6 +1459,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           },
         ]
       : []),
+    ...premergeSurfaceActions(props.onAddPremerge),
     ...(props.onAddSideChat
       ? [
           {
@@ -2004,6 +2018,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddPullRequests={props.onAddPullRequests}
             onAddDevice={props.onAddDevice}
             onAddSubagents={props.onAddSubagents}
+            onAddPremerge={props.onAddPremerge}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}
