@@ -3545,7 +3545,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         variant={inGroup ? "outline" : compact ? "slim" : "card"}
         lastInGroup={inGroup?.last}
         activeGroup={inGroup?.active}
-        inlineProjectName={compact}
+        dockCompact={compact}
         layout={dockRowLayout}
         section="active"
         variantAction="settle"

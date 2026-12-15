@@ -6,6 +6,7 @@ import { cn } from "~/lib/utils";
 import { useThreadDockStore } from "../../threadDockStore";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ThreadDockBadges, ThreadDockThreadList } from "./ThreadDockRows";
+import { toastManager } from "../ui/toast";
 import { installThreadDockDropListener, threadDockTargetProps } from "./threadDockDrag";
 import { useThreadDockModel, type ThreadDockTabModel } from "./threadDockModel";
 
@@ -62,7 +63,28 @@ export function ThreadDockFloatingBar() {
   const models = useThreadDockModel();
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dock drops are handled once for the app
-  useEffect(() => installThreadDockDropListener(), []);
+  useEffect(
+    () =>
+      installThreadDockDropListener(({ tabName, snoozed, other }) => {
+        const count = snoozed + other;
+        toastManager.add({
+          type: "info",
+          title:
+            count === 1
+              ? gt`Added to ${{ name: tabName }}`
+              : gt`${{ count }} threads added to ${{ name: tabName }}`,
+          description:
+            other === 0
+              ? count === 1
+                ? gt`It's snoozed, so it shows in the tab when it wakes and needs you.`
+                : gt`They're snoozed, so they show in the tab when they wake and need you.`
+              : count === 1
+                ? gt`It shows in the tab once it needs you or finishes.`
+                : gt`They show in the tab once they need you or finish.`,
+        });
+      }),
+    [gt],
+  );
 
   if (visibleDockCount > 0 || models.length === 0) return null;
   const shown = models

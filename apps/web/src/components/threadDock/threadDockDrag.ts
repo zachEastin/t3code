@@ -1,6 +1,10 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+
+import { sidebarInboxReturns } from "../../sidebarInboxReturns";
+import { readThreadShell } from "../../state/entities";
 import { useThreadDockStore } from "../../threadDockStore";
 import { SidebarPointerSensor } from "../Sidebar.pointer";
 import {
@@ -26,7 +30,32 @@ export function threadDockTargetProps(target: ThreadDockTarget) {
   return { ...threadContextDropTargetProps(), [DOCK_TARGET_ATTRIBUTE]: target } as const;
 }
 
-function applyDockDrop(target: string, refs: ReadonlyArray<ThreadContextDropRef>) {
+/** Threads dropped into a tab that list elsewhere until they need you: snoozed, settled, working. */
+export interface ThreadDockHiddenDrop {
+  readonly tabName: string;
+  readonly snoozed: number;
+  readonly other: number;
+}
+
+function hiddenDrop(tabId: string, refs: ReadonlyArray<ThreadContextDropRef>) {
+  const now = new Date().toISOString();
+  let snoozed = 0;
+  let other = 0;
+  for (const ref of refs) {
+    const thread = readThreadShell(ref);
+    if (!thread) continue;
+    if (effectiveSnoozed(thread, { now })) snoozed++;
+    else if (thread.settledOverride === "settled" || sidebarInboxReturns.isWorking(thread)) other++;
+  }
+  const tab = useThreadDockStore.getState().tabs.find((candidate) => candidate.id === tabId);
+  return tab && snoozed + other > 0 ? { tabName: tab.name, snoozed, other } : null;
+}
+
+function applyDockDrop(
+  target: string,
+  refs: ReadonlyArray<ThreadContextDropRef>,
+  onHiddenDrop: (drop: ThreadDockHiddenDrop) => void,
+) {
   const keys = refs.map((ref) => scopedThreadKey(ref));
   const store = useThreadDockStore.getState();
   if (target === "main") {
@@ -37,17 +66,25 @@ function applyDockDrop(target: string, refs: ReadonlyArray<ThreadContextDropRef>
     const tabId = target.slice("tab:".length);
     store.assignThreads(keys, tabId);
     store.setActiveTab(tabId);
+    const hidden = hiddenDrop(tabId, refs);
+    if (hidden) onHiddenDrop(hidden);
   }
 }
 
 /** Drop events don't bubble; a capturing document listener still sees every one. */
-export function installThreadDockDropListener(): () => void {
+export function installThreadDockDropListener(
+  onHiddenDrop: (drop: ThreadDockHiddenDrop) => void,
+): () => void {
   const listener = (event: Event) => {
     const element = event.target;
     if (!(element instanceof HTMLElement)) return;
     const target = element.getAttribute(DOCK_TARGET_ATTRIBUTE);
     if (target === null) return;
-    applyDockDrop(target, (event as CustomEvent<ReadonlyArray<ThreadContextDropRef>>).detail);
+    applyDockDrop(
+      target,
+      (event as CustomEvent<ReadonlyArray<ThreadContextDropRef>>).detail,
+      onHiddenDrop,
+    );
   };
   document.addEventListener(THREAD_CONTEXT_DROP_EVENT, listener, { capture: true });
   return () => document.removeEventListener(THREAD_CONTEXT_DROP_EVENT, listener, { capture: true });
