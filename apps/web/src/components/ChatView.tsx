@@ -25,7 +25,11 @@ import {
 } from "./ChatView.logic";
 import { usePullRequestDraftThread } from "./chat/usePullRequestDraftThread";
 import { usePullRequestLinking } from "../hooks/usePullRequestLinking";
-import { environmentFileAttachmentBytes } from "./chat/composerAttachmentFiles";
+import {
+  environmentFileAttachmentBytes,
+  readComposerImageBytes,
+} from "./chat/composerAttachmentFiles";
+import type { AddImageComments } from "./imageComments/imageComments.logic";
 import { useComposerSelection } from "./chat/useComposerSelection";
 import { useComposerFocus } from "./chat/useComposerFocus";
 import { useProjectCloneBanner } from "./chat/useProjectCloneBanner";
@@ -3646,6 +3650,22 @@ export default function ChatView(props: ChatViewProps) {
     supportsAttachmentUploads &&
     !isProviderSubagent &&
     activeThreadRef !== null;
+  // An image's comments join the draft as one chip with the marked-up copy, like a cited quote.
+  const onAddImageComments: AddImageComments = useStableCallback(async ({ annotation, file }) => {
+    if (!canAttachPreviewFile) return;
+    await readComposerImageBytes(file);
+    const store = useComposerDraftStore.getState();
+    store.addPreviewAnnotation(composerDraftTarget, annotation);
+    store.addImage(composerDraftTarget, {
+      type: "image",
+      id: annotation.id,
+      name: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      previewUrl: annotation.screenshot?.dataUrl ?? URL.createObjectURL(file),
+      file,
+    });
+  });
   const onAttachPreviewFile = useStableCallback(async (readFile: () => Promise<File>) => {
     const draftKey = composerRef.current?.getAttachmentTargetKey();
     if (!canAttachPreviewFile || draftKey === undefined) return;
@@ -4823,6 +4843,7 @@ export default function ChatView(props: ChatViewProps) {
       <ExpandedImageDialogHost
         threadKey={routeThreadKey}
         onAttachFile={canAttachPreviewFile ? onAttachPreviewFile : undefined}
+        onAddImageComments={canAttachPreviewFile ? onAddImageComments : undefined}
       />
     </div>
   );
