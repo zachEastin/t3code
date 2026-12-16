@@ -5,8 +5,9 @@ import { resolveStorage } from "./lib/storage";
 
 /**
  * Thread dock tabs in the bottom of the right panel. A thread assigned to a tab lists there
- * instead of the sidebar's Pinned/Active while idle; working, snoozed and settled threads stay in
- * the sidebar's shelves. Per device, keyed by scoped thread key.
+ * instead of the sidebar's Pinned/Active while idle. While working it lists in both the tab's
+ * Working area and the sidebar's Working shelf; snoozed and settled threads stay in the sidebar's
+ * shelves. Per device, keyed by scoped thread key.
  */
 export interface ThreadDockTab {
   readonly id: string;
@@ -40,6 +41,10 @@ interface ThreadDockState {
   readonly collapsedGroupIds: Readonly<Record<string, true>>;
   /** One-line rows for quick review instead of full sidebar cards. */
   readonly compactRows: boolean;
+  /** The tab's Working area is open. */
+  readonly workingExpanded: boolean;
+  /** One-line rows in the tab's Working area. */
+  readonly workingCompact: boolean;
   /** Mounted, open docks. The floating bar shows when none is visible. Not persisted. */
   readonly visibleDockCount: number;
   /** Where the sidebar portals the active tab's rows. Not persisted. */
@@ -58,6 +63,8 @@ interface ThreadDockState {
   setPanelFraction: (fraction: number) => void;
   registerVisibleDock: () => () => void;
   setCompactRows: (compact: boolean) => void;
+  setWorkingExpanded: (expanded: boolean) => void;
+  setWorkingCompact: (compact: boolean) => void;
   toggleGroupCollapsed: (groupId: string) => void;
   setDockListElement: (element: HTMLElement | null) => void;
   registerRowHost: () => () => void;
@@ -85,6 +92,8 @@ export const useThreadDockStore = create<ThreadDockState>()(
       sidebarThreadKeys: {},
       panelFraction: DEFAULT_FRACTION,
       compactRows: false,
+      workingExpanded: true,
+      workingCompact: true,
       collapsedGroupIds: {},
       visibleDockCount: 0,
       dockListElement: null,
@@ -154,6 +163,8 @@ export const useThreadDockStore = create<ThreadDockState>()(
         }),
       setPanelFraction: (fraction) => set({ panelFraction: clampFraction(fraction) }),
       setCompactRows: (compactRows) => set({ compactRows }),
+      setWorkingExpanded: (workingExpanded) => set({ workingExpanded }),
+      setWorkingCompact: (workingCompact) => set({ workingCompact }),
       toggleGroupCollapsed: (groupId) =>
         set((state) => {
           const collapsedGroupIds = { ...state.collapsedGroupIds };
@@ -185,6 +196,8 @@ export const useThreadDockStore = create<ThreadDockState>()(
         sidebarThreadKeys: state.sidebarThreadKeys,
         panelFraction: state.panelFraction,
         compactRows: state.compactRows,
+        workingExpanded: state.workingExpanded,
+        workingCompact: state.workingCompact,
         collapsedGroupIds: state.collapsedGroupIds,
       }),
     },

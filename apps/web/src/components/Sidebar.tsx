@@ -787,7 +787,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
             };
           },
   });
-  // A docked thread lists in its dock tab unless it is working; working ones stay here.
+  // A docked thread lists in its dock tab; while working it also lists in the Working shelf here.
   const undocked = <T extends EnvironmentThreadShell>(list: readonly T[]): T[] =>
     list.filter(
       (thread) =>
@@ -3668,6 +3668,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     thread: EnvironmentThreadShell,
     compact: boolean,
     inGroup?: { readonly last: boolean; readonly active: boolean },
+    section: "active" | "working" = "active",
   ) => {
     const threadKey = threadShellKey(thread);
     const projectKey = `${thread.environmentId}:${thread.projectId}` as const;
@@ -3680,7 +3681,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         activeGroup={inGroup?.active}
         dockCompact={compact}
         layout={dockRowLayout}
-        section="active"
+        section={section}
         variantAction="settle"
         settlementSupported={serverConfigs.has(thread.environmentId)}
         snoozeSupported={serverConfigs.has(thread.environmentId)}
@@ -3836,7 +3837,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   return (
     <SidebarFolderDrop>
-      <ThreadDockSidebarRows renderRows={renderDockRows} />
+      <ThreadDockSidebarRows
+        renderRows={renderDockRows}
+        renderWorkingRows={(working, compact) =>
+          working.map((thread) => renderDockRow(thread, compact, undefined, "working"))
+        }
+      />
       <SidebarChromeHeader isElectron={isElectron} />
       <SidebarContent
         ref={sidebarContentRef}

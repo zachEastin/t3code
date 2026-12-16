@@ -18,6 +18,7 @@ import { ProjectFavicon } from "../ProjectFavicon";
 import { isEmptyRule } from "./threadDockRules";
 import { threadDockTargetProps } from "./threadDockDrag";
 import { useThreadDockModel, type ThreadDockTabModel } from "./threadDockModel";
+import { useDockRowMotion } from "./useDockRowMotion";
 
 const DROP_HIGHLIGHT =
   "data-[thread-context-over]:bg-accent data-[thread-context-over]:ring-2 data-[thread-context-over]:ring-inset data-[thread-context-over]:ring-ring/60";
@@ -160,6 +161,8 @@ export function ThreadDockPanel(props: { readonly open: boolean }) {
   const [rulesTabId, setRulesTabId] = useState<string | null>(null);
   const rulesTab = models.find((model) => model.tab.id === rulesTabId)?.tab ?? null;
   const rootRef = useRef<HTMLDivElement>(null);
+  const [rowScroller, setRowScroller] = useState<HTMLDivElement | null>(null);
+  useDockRowMotion(rowScroller);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an open dock hides the floating bar
   useEffect(
@@ -247,11 +250,12 @@ export function ThreadDockPanel(props: { readonly open: boolean }) {
       {active ? (
         <div
           {...threadDockTargetProps(`tab:${active.tab.id}`)}
+          ref={setRowScroller}
           className={cn("min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5", DROP_HIGHLIGHT)}
         >
-          {rowHostCount > 0 && active.threads.length > 0 ? (
+          {rowHostCount > 0 && (active.threads.length > 0 || active.working.length > 0) ? (
             // The sidebar renders its own rows here, with their menus and hover cards.
-            <div ref={setDockListElement} className="flex flex-col gap-px" />
+            <div ref={setDockListElement} className="flex min-h-full flex-col gap-px" />
           ) : (
             <ThreadDockThreadList model={active} />
           )}
