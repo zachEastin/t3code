@@ -60,8 +60,8 @@ function DockTab(props: {
       className={cn(
         "group/dock-tab relative flex h-7 min-w-0 max-w-44 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs transition-colors",
         props.active
-          ? "bg-accent text-foreground"
-          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+          ? "bg-background text-foreground shadow-xs ring-1 ring-border"
+          : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
         DROP_HIGHLIGHT,
       )}
       onClick={() => setActiveTab(tab.id)}
@@ -191,15 +191,18 @@ export function ThreadDockPanel(props: { readonly open: boolean }) {
     <div
       ref={rootRef}
       data-thread-dock=""
-      className="@container/dock relative flex min-h-36 shrink-0 flex-col border-t border-border bg-background"
+      // The sidebar's surface, so the dock reads as the sidebar's overflow, not part of the panel above.
+      className="@container/dock relative flex min-h-36 shrink-0 flex-col border-t border-border bg-sidebar surface-grain text-sidebar-foreground"
       style={{ height: `${panelFraction * 100}%` }}
     >
       <div
         aria-hidden
-        className="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize"
+        className="group/dock-resize absolute inset-x-0 -top-1.5 z-10 flex h-3 cursor-row-resize items-center justify-center"
         onPointerDown={startResize}
         onDoubleClick={() => setPanelFraction(0.34)}
-      />
+      >
+        <span className="h-1 w-10 rounded-full bg-border transition-colors group-hover/dock-resize:bg-muted-foreground/60" />
+      </div>
       <div
         role="tablist"
         aria-label={gt`Thread dock`}
