@@ -9,6 +9,8 @@ import { useThreadDockStore } from "../../threadDockStore";
 import { SidebarThreadRow } from "../sidebar/SidebarThreadRow";
 import { startDockThreadDrag, startDockThreadsDrag } from "./threadDockDrag";
 import { useThreadDockModel } from "./threadDockModel";
+import { threadDockKey } from "./threadDockRules";
+import { ThreadDockWorkingSection } from "./ThreadDockWorking";
 
 type RowProps = ComponentProps<typeof SidebarThreadRow>;
 
@@ -57,6 +59,7 @@ export function DockedThreadRow(props: Omit<RowProps, "sortable">) {
   return (
     <div
       data-thread-dock-row=""
+      data-thread-dock-key={threadDockKey(thread)}
       onPointerDown={(event) => {
         if (props.isRenaming) return;
         if ((event.target as HTMLElement).closest("button,input,a,[role=menuitem]")) return;
@@ -81,6 +84,11 @@ export function ThreadDockSidebarRows(props: {
     threads: ReadonlyArray<EnvironmentThreadShell>,
     compact: boolean,
   ) => ReadonlyArray<ReactNode>;
+  /** Rows as the sidebar's Working shelf shows them. */
+  readonly renderWorkingRows: (
+    threads: ReadonlyArray<EnvironmentThreadShell>,
+    compact: boolean,
+  ) => ReadonlyArray<ReactNode>;
 }) {
   const element = useThreadDockStore((state) => state.dockListElement);
   const compact = useThreadDockStore((state) => state.compactRows);
@@ -94,10 +102,21 @@ export function ThreadDockSidebarRows(props: {
   const active = models.find((model) => model.tab.id === activeTabId) ?? models[0];
   if (element === null || active === undefined) return null;
   return createPortal(
-    props.renderRows(
-      active.threads.map((entry) => entry.thread),
-      compact,
-    ),
+    <>
+      {props.renderRows(
+        active.threads.map((entry) => entry.thread),
+        compact,
+      )}
+      <ThreadDockWorkingSection
+        count={active.working.length}
+        renderRows={(workingCompact) =>
+          props.renderWorkingRows(
+            active.working.map((entry) => entry.thread),
+            workingCompact,
+          )
+        }
+      />
+    </>,
     element,
   );
 }

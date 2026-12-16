@@ -5,6 +5,7 @@ import {
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDotDashedIcon,
+  LoaderCircleIcon,
   MessageCircleQuestionIcon,
   ShieldQuestionIcon,
   UnplugIcon,
@@ -24,6 +25,7 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { startDockThreadDrag } from "./threadDockDrag";
 import type { ThreadDockTabModel, ThreadDockThread } from "./threadDockModel";
+import { ThreadDockWorkingSection } from "./ThreadDockWorking";
 
 /** Needs-you count, then unread-done count; nothing when both are zero. */
 export function ThreadDockBadges(props: {
@@ -71,13 +73,15 @@ function StatusIcon({ entry }: { entry: ThreadDockThread }) {
               ]
             : status === "connecting" || status === "reconnecting" || status === "offline"
               ? [UnplugIcon, "text-muted-foreground"]
-              : status === "waiting"
-                ? [CircleDotDashedIcon, "text-muted-foreground"]
-                : entry.unread
-                  ? [CircleCheckIcon, "text-success-foreground"]
-                  : entry.thread.snoozedAt != null
-                    ? [AlarmClockIcon, "text-muted-foreground/70"]
-                    : [CircleCheckIcon, "text-muted-foreground/50"];
+              : status === "working" || status === "preparing"
+                ? [LoaderCircleIcon, "animate-spin text-muted-foreground"]
+                : status === "waiting"
+                  ? [CircleDotDashedIcon, "text-muted-foreground"]
+                  : entry.unread
+                    ? [CircleCheckIcon, "text-success-foreground"]
+                    : entry.thread.snoozedAt != null
+                      ? [AlarmClockIcon, "text-muted-foreground/70"]
+                      : [CircleCheckIcon, "text-muted-foreground/50"];
   return <Icon aria-hidden className={cn("size-3.5 shrink-0", className)} />;
 }
 
@@ -101,6 +105,7 @@ function ThreadDockRow(props: { readonly entry: ThreadDockThread; readonly onOpe
       role="button"
       tabIndex={0}
       data-thread-dock-row=""
+      data-thread-dock-key={entry.key}
       aria-current={isRoute ? "page" : undefined}
       className={cn(
         "group/dock-row relative flex h-8 w-full min-w-0 cursor-pointer select-none items-center gap-2 rounded-md px-2 text-left text-sm outline-none transition-colors",
@@ -160,7 +165,21 @@ export function ThreadDockThreadList(props: {
   readonly className?: string;
 }) {
   const gt = useGT();
-  if (props.model.threads.length === 0) {
+  const working = (
+    <ThreadDockWorkingSection
+      count={props.model.working.length}
+      renderRows={() =>
+        props.model.working.map((entry) => (
+          <ThreadDockRow
+            key={entry.key}
+            entry={entry}
+            {...(props.onOpen ? { onOpen: props.onOpen } : {})}
+          />
+        ))
+      }
+    />
+  );
+  if (props.model.threads.length === 0 && props.model.working.length === 0) {
     return (
       <div
         className={cn(
@@ -170,13 +189,13 @@ export function ThreadDockThreadList(props: {
       >
         <span>{gt`Nothing needs you here.`}</span>
         <span className="text-muted-foreground/50">
-          {gt`Drag threads from the sidebar onto a tab. Working, snoozed and settled ones wait in the sidebar.`}
+          {gt`Drag threads from the sidebar onto a tab. Snoozed and settled ones wait in the sidebar.`}
         </span>
       </div>
     );
   }
   return (
-    <div className={cn("flex flex-col gap-px", props.className)}>
+    <div className={cn("flex min-h-full flex-col gap-px", props.className)}>
       {props.model.threads.map((entry) => (
         <ThreadDockRow
           key={entry.key}
@@ -184,6 +203,7 @@ export function ThreadDockThreadList(props: {
           {...(props.onOpen ? { onOpen: props.onOpen } : {})}
         />
       ))}
+      {working}
     </div>
   );
 }

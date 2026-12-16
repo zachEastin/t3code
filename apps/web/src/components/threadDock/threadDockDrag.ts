@@ -3,7 +3,6 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 
-import { sidebarInboxReturns } from "../../sidebarInboxReturns";
 import { readThreadShell } from "../../state/entities";
 import { useThreadDockStore } from "../../threadDockStore";
 import { SidebarPointerSensor } from "../Sidebar.pointer";
@@ -30,7 +29,7 @@ export function threadDockTargetProps(target: ThreadDockTarget) {
   return { ...threadContextDropTargetProps(), [DOCK_TARGET_ATTRIBUTE]: target } as const;
 }
 
-/** Threads dropped into a tab that list elsewhere until they need you: snoozed, settled, working. */
+/** Threads dropped into a tab that list elsewhere until they need you: snoozed or settled. */
 export interface ThreadDockHiddenDrop {
   readonly tabName: string;
   readonly snoozed: number;
@@ -45,7 +44,7 @@ function hiddenDrop(tabId: string, refs: ReadonlyArray<ThreadContextDropRef>) {
     const thread = readThreadShell(ref);
     if (!thread) continue;
     if (effectiveSnoozed(thread, { now })) snoozed++;
-    else if (thread.settledOverride === "settled" || sidebarInboxReturns.isWorking(thread)) other++;
+    else if (thread.settledOverride === "settled") other++;
   }
   const tab = useThreadDockStore.getState().tabs.find((candidate) => candidate.id === tabId);
   return tab && snoozed + other > 0 ? { tabName: tab.name, snoozed, other } : null;
