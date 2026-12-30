@@ -28,6 +28,11 @@ export interface ThreadDockRule {
   readonly titlePattern: string;
 }
 
+/** The dock card's width beside the chat, in px: narrowest, default and widest. */
+export const THREAD_DOCK_CARD_MIN_WIDTH = 240;
+export const THREAD_DOCK_CARD_DEFAULT_WIDTH = 320;
+const THREAD_DOCK_CARD_MAX_WIDTH = 720;
+
 interface ThreadDockState {
   readonly tabs: ReadonlyArray<ThreadDockTab>;
   readonly activeTabId: string | null;
@@ -51,6 +56,15 @@ interface ThreadDockState {
   readonly dockListElement: HTMLElement | null;
   /** Mounted sidebars able to render dock rows. Not persisted. */
   readonly rowHostCount: number;
+  /**
+   * The width the user dragged the dock card to on the chat canvas, in px. Null until then: the
+   * card matches an open details card, or takes the default width.
+   */
+  readonly cardWidth: number | null;
+  /** The dock card's measured height on the chat canvas, for the layout around it. Not persisted. */
+  readonly cardHeight: number;
+  /** Mounted dock cards on a chat canvas. The fixed card shows when none is. Not persisted. */
+  readonly canvasCardCount: number;
   createTab: (name: string) => string;
   renameTab: (id: string, name: string) => void;
   removeTab: (id: string) => void;
@@ -66,8 +80,15 @@ interface ThreadDockState {
   setWorkingExpanded: (expanded: boolean) => void;
   setWorkingCompact: (compact: boolean) => void;
   toggleGroupCollapsed: (groupId: string) => void;
-  setDockListElement: (element: HTMLElement | null) => void;
+  /**
+   * Makes `element` where the sidebar portals the dock's rows, until the returned release runs.
+   * A surface mounting while another unmounts (a route change) keeps the target it set.
+   */
+  claimDockListElement: (element: HTMLElement) => () => void;
   registerRowHost: () => () => void;
+  setCardHeight: (height: number) => void;
+  setCardWidth: (width: number | null) => void;
+  registerCanvasCard: () => () => void;
 }
 
 export const THREAD_DOCK_MIN_FRACTION = 0.18;
@@ -98,6 +119,9 @@ export const useThreadDockStore = create<ThreadDockState>()(
       visibleDockCount: 0,
       dockListElement: null,
       rowHostCount: 0,
+      cardHeight: 0,
+      cardWidth: null,
+      canvasCardCount: 0,
       createTab: (name) => {
         const id = newTabId();
         set((state) => ({
@@ -172,10 +196,31 @@ export const useThreadDockStore = create<ThreadDockState>()(
           else collapsedGroupIds[groupId] = true;
           return { collapsedGroupIds };
         }),
-      setDockListElement: (dockListElement) => set({ dockListElement }),
+      claimDockListElement: (dockListElement) => {
+        set({ dockListElement });
+        return () =>
+          set((state) =>
+            state.dockListElement === dockListElement ? { dockListElement: null } : state,
+          );
+      },
       registerRowHost: () => {
         set((state) => ({ rowHostCount: state.rowHostCount + 1 }));
         return () => set((state) => ({ rowHostCount: Math.max(0, state.rowHostCount - 1) }));
+      },
+      setCardWidth: (width) =>
+        set({
+          cardWidth:
+            width === null
+              ? null
+              : Math.round(
+                  Math.min(THREAD_DOCK_CARD_MAX_WIDTH, Math.max(THREAD_DOCK_CARD_MIN_WIDTH, width)),
+                ),
+        }),
+      setCardHeight: (cardHeight) =>
+        set((state) => (state.cardHeight === cardHeight ? state : { cardHeight })),
+      registerCanvasCard: () => {
+        set((state) => ({ canvasCardCount: state.canvasCardCount + 1 }));
+        return () => set((state) => ({ canvasCardCount: Math.max(0, state.canvasCardCount - 1) }));
       },
       registerVisibleDock: () => {
         set((state) => ({ visibleDockCount: state.visibleDockCount + 1 }));
@@ -195,6 +240,7 @@ export const useThreadDockStore = create<ThreadDockState>()(
         tabIdByThreadKey: state.tabIdByThreadKey,
         sidebarThreadKeys: state.sidebarThreadKeys,
         panelFraction: state.panelFraction,
+        cardWidth: state.cardWidth,
         compactRows: state.compactRows,
         workingExpanded: state.workingExpanded,
         workingCompact: state.workingCompact,
@@ -206,4 +252,15 @@ export const useThreadDockStore = create<ThreadDockState>()(
 
 export function newThreadDockRuleId(): string {
   return `rule-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/**
+ * The dock card's height while it shows on a chat canvas: the right panel, which holds the dock,
+ * is closed and there is a tab. Null when there is no card.
+ */
+export function selectThreadDockCardHeight(
+  state: Pick<ThreadDockState, "tabs" | "cardHeight">,
+  rightPanelOpen: boolean,
+): number | null {
+  return rightPanelOpen || state.tabs.length === 0 ? null : state.cardHeight;
 }

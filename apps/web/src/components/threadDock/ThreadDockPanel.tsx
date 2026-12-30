@@ -6,7 +6,14 @@ import {
   XIcon,
 } from "lucide-react";
 import { useGT } from "gt-react";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type Ref,
+} from "react";
 
 import { cn } from "~/lib/utils";
 
@@ -146,17 +153,35 @@ function DockTab(props: {
  * The thread dock, docked to the bottom of the right panel. Its top edge resizes it.
  */
 export function ThreadDockPanel(props: { readonly open: boolean }) {
+  return <ThreadDockSurface variant="panel" open={props.open} />;
+}
+
+/**
+ * The dock's tabs and rows: docked in the right panel, or a floating card while the panel is
+ * closed. The docked one resizes from its top edge; a card beside the chat, from its left edge.
+ */
+export function ThreadDockSurface(props: {
+  readonly variant: "panel" | "card";
+  readonly open: boolean;
+  readonly className?: string;
+  readonly style?: CSSProperties;
+  readonly cardRef?: Ref<HTMLDivElement>;
+  /** The card sits beside the chat, anchored on its right, and its width can be dragged. */
+  readonly widthResizable?: boolean;
+}) {
+  const card = props.variant === "card";
   const gt = useGT();
   const models = useThreadDockModel();
   const activeTabId = useThreadDockStore((state) => state.activeTabId);
   const createTab = useThreadDockStore((state) => state.createTab);
   const panelFraction = useThreadDockStore((state) => state.panelFraction);
   const setPanelFraction = useThreadDockStore((state) => state.setPanelFraction);
+  const setCardWidth = useThreadDockStore((state) => state.setCardWidth);
   const registerVisibleDock = useThreadDockStore((state) => state.registerVisibleDock);
   const compactRows = useThreadDockStore((state) => state.compactRows);
   const setCompactRows = useThreadDockStore((state) => state.setCompactRows);
   const rowHostCount = useThreadDockStore((state) => state.rowHostCount);
-  const setDockListElement = useThreadDockStore((state) => state.setDockListElement);
+  const claimDockListElement = useThreadDockStore((state) => state.claimDockListElement);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [rulesTabId, setRulesTabId] = useState<string | null>(null);
   const rulesTab = models.find((model) => model.tab.id === rulesTabId)?.tab ?? null;
@@ -166,8 +191,8 @@ export function ThreadDockPanel(props: { readonly open: boolean }) {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an open dock hides the floating bar
   useEffect(
-    () => (props.open ? registerVisibleDock() : undefined),
-    [props.open, registerVisibleDock],
+    () => (props.open && !card ? registerVisibleDock() : undefined),
+    [props.open, card, registerVisibleDock],
   );
 
   const active = models.find((model) => model.tab.id === activeTabId) ?? models[0] ?? null;
@@ -190,22 +215,57 @@ export function ThreadDockPanel(props: { readonly open: boolean }) {
     document.addEventListener("pointerup", up);
   };
 
+  const startWidthResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const root = event.currentTarget.parentElement;
+    if (!root || event.button !== 0) return;
+    event.preventDefault();
+    const right = root.getBoundingClientRect().right;
+    const move = (moveEvent: PointerEvent) => setCardWidth(right - moveEvent.clientX);
+    const up = () => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.body.style.removeProperty("cursor");
+    };
+    document.body.style.cursor = "col-resize";
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+  };
+
   return (
     <div
-      ref={rootRef}
-      data-thread-dock=""
+      ref={card ? props.cardRef : rootRef}
+      data-thread-dock={props.variant}
       // The sidebar's surface, so the dock reads as the sidebar's overflow, not part of the panel above.
-      className="@container/dock relative flex min-h-36 shrink-0 flex-col border-t border-border bg-sidebar surface-grain text-sidebar-foreground"
-      style={{ height: `${panelFraction * 100}%` }}
+      className={cn(
+        "@container/dock relative flex flex-col bg-sidebar surface-grain text-sidebar-foreground",
+        card
+          ? "min-h-0 overflow-hidden rounded-xl border border-border shadow-lg/10 [-webkit-app-region:no-drag]"
+          : "min-h-36 shrink-0 border-t border-border",
+        props.className,
+      )}
+      style={card ? props.style : { height: `${panelFraction * 100}%` }}
     >
-      <div
-        aria-hidden
-        className="group/dock-resize absolute inset-x-0 -top-1.5 z-10 flex h-3 cursor-row-resize items-center justify-center"
-        onPointerDown={startResize}
-        onDoubleClick={() => setPanelFraction(0.34)}
-      >
-        <span className="h-1 w-10 rounded-full bg-border transition-colors group-hover/dock-resize:bg-muted-foreground/60" />
-      </div>
+      {card && props.widthResizable ? (
+        <div
+          aria-hidden
+          data-thread-dock-width-handle
+          className="group/dock-width absolute inset-y-0 left-0 z-10 flex w-2.5 cursor-col-resize items-center justify-center"
+          onPointerDown={startWidthResize}
+          onDoubleClick={() => setCardWidth(null)}
+        >
+          <span className="h-10 w-1 rounded-full bg-transparent transition-colors group-hover/dock-width:bg-muted-foreground/60" />
+        </div>
+      ) : null}
+      {card ? null : (
+        <div
+          aria-hidden
+          className="group/dock-resize absolute inset-x-0 -top-1.5 z-10 flex h-3 cursor-row-resize items-center justify-center"
+          onPointerDown={startResize}
+          onDoubleClick={() => setPanelFraction(0.34)}
+        >
+          <span className="h-1 w-10 rounded-full bg-border transition-colors group-hover/dock-resize:bg-muted-foreground/60" />
+        </div>
+      )}
       <div
         role="tablist"
         aria-label={gt`Thread dock`}
@@ -251,11 +311,20 @@ export function ThreadDockPanel(props: { readonly open: boolean }) {
         <div
           {...threadDockTargetProps(`tab:${active.tab.id}`)}
           ref={setRowScroller}
-          className={cn("min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5", DROP_HIGHLIGHT)}
+          className={cn(
+            "min-h-0 overflow-y-auto px-1.5 pb-1.5",
+            card ? "flex-auto" : "flex-1",
+            DROP_HIGHLIGHT,
+          )}
         >
-          {rowHostCount > 0 && (active.threads.length > 0 || active.working.length > 0) ? (
+          {props.open &&
+          rowHostCount > 0 &&
+          (active.threads.length > 0 || active.working.length > 0) ? (
             // The sidebar renders its own rows here, with their menus and hover cards.
-            <div ref={setDockListElement} className="flex min-h-full flex-col gap-px" />
+            <div
+              ref={(element) => (element ? claimDockListElement(element) : undefined)}
+              className="flex min-h-full flex-col gap-px"
+            />
           ) : (
             <ThreadDockThreadList model={active} />
           )}

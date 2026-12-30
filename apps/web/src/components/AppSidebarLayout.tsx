@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { ThreadDockFloatingBar } from "./threadDock/ThreadDockFloatingBar";
+import { ThreadDockFloatingCard } from "./threadDock/ThreadDockCard";
 import { threadDockTargetProps } from "./threadDock/threadDockDrag";
 import { useGT } from "gt-react";
 import * as Schema from "effect/Schema";
@@ -522,7 +522,7 @@ export function AppSidebarLayout({
         {children}
         <BackgroundThreadAnnouncer />
         <RecentThreadSwitcher />
-        <ThreadDockFloatingBar />
+        <ThreadDockFloatingCard />
         <SidebarControl showSidebar={showSidebar} />
         {isElectron ? <HistorySwipeNavigation /> : null}
       </SidebarProvider>
