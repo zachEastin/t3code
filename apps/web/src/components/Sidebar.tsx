@@ -1,3 +1,4 @@
+import { planRightPanelCarryOver } from "../rightPanelCarryOver";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
@@ -1976,6 +1977,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ? [scopeThreadRef(thread.environmentId, thread.id)]
               : [];
           });
+    const carryRightPanel = shell
+      ? planRightPanelCarryOver(scopeThreadRef(shell.environmentId, shell.id))
+      : null;
     return () => {
       // Another client can delete, settle or snooze a candidate while the park is pending.
       const now = new Date().toISOString();
@@ -1987,11 +1991,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           !effectiveSnoozed(thread, { now })
         );
       });
-      if (nextRef) navigateToThread(nextRef);
-      else if (shell) {
-        void handleNewThread(
-          readNewThreadProjectRef(scopeProjectRef(shell.environmentId, shell.projectId)),
+      if (nextRef) {
+        navigateToThread(nextRef);
+        carryRightPanel?.(nextRef);
+      } else if (shell) {
+        const projectRef = readNewThreadProjectRef(
+          scopeProjectRef(shell.environmentId, shell.projectId),
         );
+        void handleNewThread(projectRef).then((opened) => {
+          if (opened) carryRightPanel?.(scopeThreadRef(projectRef.environmentId, opened.threadId));
+        });
       } else void router.navigate({ to: "/" });
     };
   };
