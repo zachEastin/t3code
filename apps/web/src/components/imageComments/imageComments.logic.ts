@@ -1,4 +1,4 @@
-import type { PreviewAnnotationPayload, PreviewAnnotationRect } from "@t3tools/contracts";
+import type { PreviewAnnotationPayload, PreviewAnnotationRect } from "@t3tools/contracts/ipc";
 
 /**
  * A comment on the image, placed in the image's natural pixels. A pin has zero width and height;

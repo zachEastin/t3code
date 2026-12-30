@@ -17,12 +17,11 @@ import { useGT } from "gt-react";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 
-import { useNowMinute } from "../../hooks/useNowMinute";
 import { useProject } from "../../state/entities";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { useThreadDockStore } from "../../threadDockStore";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { RelativeTimeLabel } from "../sidebar/SidebarThreadRow";
 import { startDockThreadDrag } from "./threadDockDrag";
 import type { ThreadDockTabModel, ThreadDockThread } from "./threadDockModel";
 import { ThreadDockWorkingSection } from "./ThreadDockWorking";
@@ -90,14 +89,12 @@ function ThreadDockRow(props: { readonly entry: ThreadDockThread; readonly onOpe
   const gt = useGT();
   const navigate = useNavigate();
   const params = useParams({ strict: false }) as { environmentId?: string; threadId?: string };
-  const nowMinute = useNowMinute();
   const unassign = useThreadDockStore((state) => state.unassignThreads);
   const project = useProject(scopeProjectRef(entry.thread.environmentId, entry.thread.projectId));
   const ref = scopeThreadRef(entry.thread.environmentId, entry.thread.id);
   const isRoute =
     params.environmentId === entry.thread.environmentId && params.threadId === entry.thread.id;
   const title = entry.thread.title.trim() || gt`Untitled thread`;
-  const time = formatRelativeTimeLabel(entry.activityAt, Date.parse(nowMinute));
   const quiet = !entry.needsYou && !entry.unread && !isRoute;
 
   return (
@@ -141,7 +138,7 @@ function ThreadDockRow(props: { readonly entry: ThreadDockThread; readonly onOpe
         </span>
       ) : null}
       <span className="shrink-0 text-xs tabular-nums text-muted-foreground/70 group-hover/dock-row:hidden">
-        {time}
+        <RelativeTimeLabel timestamp={entry.activityAt} />
       </span>
       <button
         type="button"
