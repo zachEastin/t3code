@@ -5,12 +5,15 @@ import type { ChatCanvasPreview } from "./chatCanvasLayout";
 import {
   resolveCardLaneAnchor,
   resolveChatCanvasModel,
+  THREAD_DOCK_CARD_GAP,
   selectCanvasMeasurements,
   type ChatCanvasMeasurements,
   type ChatCanvasStore,
 } from "./canvasStore";
 import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
 import { observeResize } from "../../lib/observeResize";
+import { selectThreadDockCardHeight, useThreadDockStore } from "../../threadDockStore";
+import { ThreadDockCanvasCard } from "../threadDock/ThreadDockCard";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 function panelWidthTransitions(element: HTMLElement) {
@@ -186,12 +189,19 @@ export function ChatCanvas({
       ? false
       : selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "inline"),
   );
+  const dockCardHeight = useThreadDockStore((state) =>
+    selectThreadDockCardHeight(state, rightPanelOpen),
+  );
+  const dockCardWidth = useThreadDockStore((state) => state.cardWidth);
+  const dockCard =
+    dockCardHeight === null ? null : { height: dockCardHeight, width: dockCardWidth };
   const model = resolveChatCanvasModel({
     measurements,
     detailsCardMeasurement,
     threadRef,
     preview,
     detailsCardInlineOpen,
+    dockCard,
   });
   const context = {
     container: model.container,
@@ -230,6 +240,10 @@ export function ChatCanvas({
             "--chat-timeline-gutter": `${measurements.timelineGutter}px`,
             "--chat-lane-inset-start": `${layout.chat.insetStart}px`,
             "--chat-lane-inset-end": model.chatLaneInsetEnd,
+            // A card stacked under the chat lifts the composer, which is pinned to the bottom.
+            ...(model.dockCardPlacement?.width === null && dockCardHeight !== null
+              ? { "--thread-dock-stack-height": `${dockCardHeight + THREAD_DOCK_CARD_GAP}px` }
+              : null),
             ...htmlPreviewLane,
           } as CSSProperties
         }
@@ -250,6 +264,9 @@ export function ChatCanvas({
           className="pointer-events-none invisible absolute h-0 w-(--thread-details-panel-width)"
         />
         <ChatCanvasTimelineContext value={timelineContext}>{children}</ChatCanvasTimelineContext>
+        {model.dockCardPlacement ? (
+          <ThreadDockCanvasCard placement={model.dockCardPlacement} />
+        ) : null}
       </div>
     </ChatCanvasContext>
   );

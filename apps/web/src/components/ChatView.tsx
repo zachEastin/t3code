@@ -31,6 +31,7 @@ import { usePullRequestDraftThread } from "./chat/usePullRequestDraftThread";
 import { usePullRequestLinking } from "../hooks/usePullRequestLinking";
 import { environmentFileUploadLimit, readComposerImageBytes } from "./chat/composerAttachmentFiles";
 import type { AddImageComments } from "./imageComments/imageComments.logic";
+import { selectThreadDockCardHeight, useThreadDockStore } from "../threadDockStore";
 import { useComposerSelection } from "./chat/useComposerSelection";
 import { useComposerFocus } from "./chat/useComposerFocus";
 import { useProjectCloneBanner } from "./chat/useProjectCloneBanner";
@@ -2381,6 +2382,10 @@ export default function ChatView(props: ChatViewProps) {
   const threadPanelInlineOpen = useRightPanelStore((state) =>
     selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, detailsCardThread, "inline"),
   );
+  const threadDockCardHeight = useThreadDockStore((state) =>
+    selectThreadDockCardHeight(state, rightPanelOpen),
+  );
+  const threadDockCardWidth = useThreadDockStore((state) => state.cardWidth);
   // Selects only the mode, so canvas resizes rerender the chat view only when the
   // card switches presentation.
   const threadPanelPresentation = useStore(
@@ -2392,6 +2397,10 @@ export default function ChatView(props: ChatViewProps) {
         threadRef: detailsCardThread,
         preview: canvasPreview,
         detailsCardInlineOpen: threadPanelInlineOpen,
+        dockCard:
+          threadDockCardHeight === null
+            ? null
+            : { height: threadDockCardHeight, width: threadDockCardWidth },
       }).detailsCardMode,
   );
   const threadPanelOpen = useRightPanelStore((state) =>
@@ -4476,8 +4485,8 @@ export default function ChatView(props: ChatViewProps) {
               className={cn(
                 TIMELINE_SELECTION_DRAG_LOCK_CLASS,
                 isDraftHeroState
-                  ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
-                  : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2",
+                  ? "pointer-events-none absolute inset-0 bottom-(--thread-dock-stack-height,0px) z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
+                  : "pointer-events-none absolute inset-x-0 bottom-(--thread-dock-stack-height,0px) z-20 pt-1.5 sm:pt-2",
               )}
             >
               <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">

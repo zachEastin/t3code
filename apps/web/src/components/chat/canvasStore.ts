@@ -1,3 +1,4 @@
+import { THREAD_DOCK_CARD_DEFAULT_WIDTH, THREAD_DOCK_CARD_MIN_WIDTH } from "../../threadDockStore";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { createStore } from "zustand";
 import type { ThreadPanelPresentation } from "../../rightPanelLayout";
@@ -152,6 +153,7 @@ export function resolveChatCanvasModel({
   threadRef,
   preview,
   detailsCardInlineOpen,
+  dockCard = null,
 }: {
   measurements: ChatCanvasMeasurements;
   detailsCardMeasurement: DetailsCardMeasurement | null;
@@ -159,6 +161,9 @@ export function resolveChatCanvasModel({
   threadRef: ScopedThreadRef | null;
   preview: ChatCanvasPreview | null;
   detailsCardInlineOpen: boolean;
+  /** The thread dock's card, shown while the right panel is closed, with its measured height. */
+  /** The dock card's height, and the width the user dragged it to (null: not dragged). */
+  dockCard?: { readonly height: number; readonly width: number | null } | null;
 }) {
   const container = { width: measurements.width, height: measurements.height };
   const { findBar } = measurements;
@@ -207,7 +212,7 @@ export function resolveChatCanvasModel({
       detailsCard: card,
       findBar,
     });
-  const { layout, chatLaneInsetEnd } = reserveWaitingCardLane(
+  const waiting = reserveWaitingCardLane(
     resolveLayout(detailsCardInlineOpen ? detailsCard : null),
     {
       measurements,
@@ -228,10 +233,36 @@ export function resolveChatCanvasModel({
           bottom: preferredDetailsCard.y + preferredDetailsCard.height,
         }
       : null);
+  // The dock card sits beside the chat, which makes room as it does for the details card. Under an
+  // inline details card it takes that card's width unless dragged wider; a popover details card
+  // leaves the lane to it.
+  const detailsCardInline = detailsCardInlineOpen && preferredDetailsCard !== null;
+  const dockWidth =
+    dockCard?.width ??
+    (detailsCardInline ? measurements.detailsCardWidth : THREAD_DOCK_CARD_DEFAULT_WIDTH);
+  const dockLane =
+    dockCard && (!detailsCardInline || dockWidth > measurements.detailsCardWidth)
+      ? resolveDockCardLane(container, waiting.layout, dockWidth, (width) =>
+          resolveLayout({
+            left: container.width - THREAD_DOCK_CARD_GAP - width,
+            right: container.width - THREAD_DOCK_CARD_GAP,
+            bottom: 0,
+          }),
+        )
+      : null;
+  const layout = dockLane?.layout ?? waiting.layout;
+  const chatLaneInsetEnd = dockLane?.layout
+    ? `${dockLane.layout.chat.insetEnd}px`
+    : waiting.chatLaneInsetEnd;
   const openLayout =
     detailsCardInlineOpen || !openCard || !preview ? layout : resolveLayout(openCard);
+  // Beside an inline details card, the dock card sits under it in the same lane.
+  const dockReserve =
+    dockCard && detailsCardInlineOpen && preferredDetailsCard
+      ? Math.ceil(dockCard.height) + THREAD_DOCK_CARD_GAP
+      : 0;
   const detailsCardPlacement = resolveThreadDetailsCardLayout({
-    container,
+    container: { width: container.width, height: Math.max(0, container.height - dockReserve) },
     narrowestWidth: measurements.narrowestWidth ?? measurements.width,
     width: measurements.detailsCardWidth,
     lane,
@@ -240,16 +271,67 @@ export function resolveChatCanvasModel({
     topInset: detailsCardTopInset,
   });
   const detailsCardMode: ThreadPanelPresentation = detailsCardPlacement ? "inline" : "popover";
+  const dockCardPlacement = !dockCard
+    ? null
+    : detailsCardPlacement && !(dockLane?.width && dockLane.width > detailsCardPlacement.width)
+      ? {
+          width: detailsCardPlacement.width,
+          maxHeight: Math.max(120, container.height / 2),
+          resizable: true,
+        }
+      : dockLane && dockLane.width === null
+        ? { width: null, maxHeight: Math.max(120, container.height * 0.4), resizable: false }
+        : {
+            width: dockLane?.width ?? THREAD_DOCK_CARD_MIN_WIDTH,
+            maxHeight: Math.max(120, container.height / 2),
+            resizable: true,
+          };
   return {
     container,
     lane,
     layout,
     chatLaneInsetEnd,
+    dockCardPlacement,
     detailsCardTopInset,
     preferredDetailsCard,
     detailsCardPlacement,
     detailsCardMode,
   };
+}
+
+export const THREAD_DOCK_CARD_GAP = 12;
+const THREAD_DOCK_CARD_MIN_CHAT_WIDTH = 420;
+const THREAD_DOCK_CARD_WIDTH_STEP = 40;
+
+/**
+ * The dock card's width beside the chat, and the layout that leaves room for it. The card keeps
+ * the width the user gave it and the chat makes room, down to the chat's narrowest; past that the
+ * card narrows, and where even its narrowest leaves the chat too little it stacks under the chat.
+ */
+function resolveDockCardLane(
+  container: { width: number; height: number },
+  layout: ReturnType<typeof resolveChatCanvasLayout>,
+  preferredWidth: number,
+  makeRoom: (width: number) => ReturnType<typeof resolveChatCanvasLayout>,
+): { width: number | null; layout: ReturnType<typeof resolveChatCanvasLayout> | null } {
+  const beside =
+    container.width -
+    layout.chat.left -
+    layout.chat.width -
+    DETAILS_CARD_CLEARANCE / 2 -
+    THREAD_DOCK_CARD_GAP;
+  for (
+    let width = Math.max(THREAD_DOCK_CARD_MIN_WIDTH, preferredWidth);
+    width > THREAD_DOCK_CARD_MIN_WIDTH - THREAD_DOCK_CARD_WIDTH_STEP;
+    width -= THREAD_DOCK_CARD_WIDTH_STEP
+  ) {
+    const candidate = Math.max(THREAD_DOCK_CARD_MIN_WIDTH, width);
+    if (beside >= candidate) return { width: candidate, layout: null };
+    const roomy = makeRoom(candidate);
+    if (roomy.chat.width >= THREAD_DOCK_CARD_MIN_CHAT_WIDTH)
+      return { width: candidate, layout: roomy };
+  }
+  return { width: null, layout: null };
 }
 
 function layoutBesideCard(

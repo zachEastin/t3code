@@ -1,3 +1,4 @@
+import { planRightPanelCarryOver } from "../rightPanelCarryOver";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
@@ -1388,6 +1389,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
+  // Derived here, not where the dock rows render: React Compiler treats a call as able to change
+  // its argument, so a later call would leave `rowLayout` uncached and re-render every row.
+  const dockRowLayout = withDockProjectItems(rowLayout);
   const dockCollapsedGroupIds = useThreadDockStore((state) => state.collapsedGroupIds);
   const toggleDockGroupCollapsed = useThreadDockStore((state) => state.toggleGroupCollapsed);
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
@@ -1973,6 +1977,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ? [scopeThreadRef(thread.environmentId, thread.id)]
               : [];
           });
+    const carryRightPanel = shell
+      ? planRightPanelCarryOver(scopeThreadRef(shell.environmentId, shell.id))
+      : null;
     return () => {
       // Another client can delete, settle or snooze a candidate while the park is pending.
       const now = new Date().toISOString();
@@ -1984,11 +1991,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           !effectiveSnoozed(thread, { now })
         );
       });
-      if (nextRef) navigateToThread(nextRef);
-      else if (shell) {
-        void handleNewThread(
-          readNewThreadProjectRef(scopeProjectRef(shell.environmentId, shell.projectId)),
+      if (nextRef) {
+        navigateToThread(nextRef);
+        carryRightPanel?.(nextRef);
+      } else if (shell) {
+        const projectRef = readNewThreadProjectRef(
+          scopeProjectRef(shell.environmentId, shell.projectId),
         );
+        void handleNewThread(projectRef).then((opened) => {
+          if (opened) carryRightPanel?.(scopeThreadRef(projectRef.environmentId, opened.threadId));
+        });
       } else void router.navigate({ to: "/" });
     };
   };
@@ -3867,7 +3879,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   // Rows for the thread dock: the same row and handlers, portaled into the right panel.
-  const dockRowLayout = withDockProjectItems(rowLayout);
   const allDockGroupThreads = threads;
   const renderDockRow = (
     thread: EnvironmentThreadShell,
