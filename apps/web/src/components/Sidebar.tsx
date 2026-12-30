@@ -1388,6 +1388,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
+  // Derived here, not where the dock rows render: React Compiler treats a call as able to change
+  // its argument, so a later call would leave `rowLayout` uncached and re-render every row.
+  const dockRowLayout = withDockProjectItems(rowLayout);
   const dockCollapsedGroupIds = useThreadDockStore((state) => state.collapsedGroupIds);
   const toggleDockGroupCollapsed = useThreadDockStore((state) => state.toggleGroupCollapsed);
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
@@ -3867,7 +3870,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   // Rows for the thread dock: the same row and handlers, portaled into the right panel.
-  const dockRowLayout = withDockProjectItems(rowLayout);
   const allDockGroupThreads = threads;
   const renderDockRow = (
     thread: EnvironmentThreadShell,
