@@ -65,6 +65,63 @@ describe("ExpandedImageDialog", () => {
     }
   });
 
+  it("keeps the gallery open on the same image after adding comments, ready for the next one", async () => {
+    const photo = (color: string) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 640;
+      canvas.height = 400;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = color;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/png");
+    };
+    const images = [
+      { src: photo("#3b82f6"), name: "roof-front.png", mimeType: "image/png" },
+      { src: photo("#f59e0b"), name: "roof-back.png", mimeType: "image/png" },
+    ];
+    const onClose = vi.fn();
+    const onAddImageComments = vi.fn(async () => {});
+    await using screen = await render(
+      <ExpandedImageDialog
+        preview={{ images, index: 0 }}
+        onClose={onClose}
+        onAddImageComments={onAddImageComments}
+      />,
+      { router: false },
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Comment on image" }));
+    await expect
+      .element(screen.getByRole("img", { name: "Comment on roof-front.png" }))
+      .toBeVisible();
+    // Typing with nothing selected writes the whole-image comment.
+    await userEvent.keyboard("Missing drip edge");
+    await expect
+      .element(screen.getByRole("textbox", { name: "Comment on the whole image" }))
+      .toHaveValue("Missing drip edge");
+    await userEvent.click(screen.getByRole("button", { name: "Add to message" }));
+
+    await vi.waitFor(() => expect(onAddImageComments).toHaveBeenCalledTimes(1));
+    await expect.element(screen.getByText(/Added to your message/)).toBeVisible();
+    await expect
+      .element(screen.getByRole("textbox", { name: "Comment on the whole image" }))
+      .toHaveValue("");
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Focus stays in the preview, so the arrow moves on, still in comment mode.
+    await expect.element(screen.getByRole("button", { name: "Done" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect
+      .element(screen.getByRole("img", { name: "Comment on roof-back.png" }))
+      .toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.keyboard("Shingles lifting");
+    await userEvent.click(screen.getByRole("button", { name: "Add to message" }));
+    await vi.waitFor(() => expect(onAddImageComments).toHaveBeenCalledTimes(2));
+    await expect.element(screen.getByText(/Added to your message/)).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("disables Draw on image when the image fails to load", async () => {
     const file = new File(["not an image"], "shot.png", { type: "image/png" });
     const edit = { file, name: "shot.png", mimeType: "image/png", save: vi.fn() };

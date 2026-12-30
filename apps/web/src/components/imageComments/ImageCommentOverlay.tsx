@@ -48,6 +48,8 @@ export function ImageCommentOverlay({
   onCancel,
   submitting,
   failed,
+  added,
+  canMoveOn,
 }: {
   readonly imageName: string;
   readonly comments: ReadonlyArray<ImageComment>;
@@ -57,6 +59,10 @@ export function ImageCommentOverlay({
   readonly onCancel: () => void;
   readonly submitting: boolean;
   readonly failed: boolean;
+  /** The last comments went to the composer; nothing new has been placed since. */
+  readonly added: boolean;
+  /** There are other images to go on to. */
+  readonly canMoveOn: boolean;
 }) {
   const gt = useGT();
   const size = use(ZoomableImageNaturalSize);
@@ -313,19 +319,46 @@ export function ImageCommentOverlay({
           }}
         />
         <div className="flex flex-wrap items-center justify-end gap-1">
-          <span className="me-auto px-2 text-xs text-muted-foreground">
-            {commentCount === 0
-              ? gt`Click to pin, drag to box an area, or just type`
-              : gt`${plural(
-                  { count: commentCount },
-                  {
-                    one: part`${{ count: commentCount }} comment`,
-                    other: part`${{ count: commentCount }} comments`,
-                  },
-                )}`}
+          <span
+            className="me-auto px-2 text-xs text-muted-foreground"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            {added && commentCount === 0
+              ? canMoveOn
+                ? gt`Added to your message. Use the arrows to go to the next image.`
+                : gt`Added to your message.`
+              : commentCount === 0
+                ? gt`Click to pin, drag to box an area, or just type`
+                : gt`${plural(
+                    { count: commentCount },
+                    {
+                      one: part`${{ count: commentCount }} comment`,
+                      other: part`${{ count: commentCount }} comments`,
+                    },
+                  )}`}
           </span>
-          <Button variant="ghost" size="sm" onClick={onCancel} disabled={submitting}>
-            {gt`Cancel`}
+          <Button
+            // Moving to the next image replaces this toolbar once that image loads, and focus falls
+            // back to the dialog itself; take it, like adding does, so every image behaves alike.
+            ref={(element) => {
+              const active = element?.ownerDocument.activeElement;
+              if (
+                element &&
+                (active == null ||
+                  active === element.ownerDocument.body ||
+                  active.getAttribute("role") === "dialog")
+              ) {
+                element.focus({ preventScroll: true });
+              }
+            }}
+            data-image-comment-exit=""
+            variant="ghost"
+            size="sm"
+            onClick={onCancel}
+            disabled={submitting}
+          >
+            {added && commentCount === 0 ? gt`Done` : gt`Cancel`}
           </Button>
           <Button
             size="sm"

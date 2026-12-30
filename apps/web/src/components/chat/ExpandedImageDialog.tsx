@@ -159,7 +159,10 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   // Commenting pins numbered notes to spots on the image, bundled into the composer like a cite.
   const [commenting, setCommenting] = useState(false);
   const [comments, setComments] = useState<ReadonlyArray<ImageComment>>([]);
-  const [commentSubmit, setCommentSubmit] = useState<"idle" | "saving" | "failed">("idle");
+  // "added" stays until the next change, so the user sees the comments went to the composer.
+  const [commentSubmit, setCommentSubmit] = useState<"idle" | "saving" | "failed" | "added">(
+    "idle",
+  );
   const commentButtonRef = useRef<HTMLButtonElement>(null);
   // A saved edit replaces the draft's bytes; show them here without reopening the preview.
   const [editedImages, setEditedImages] = useState<Readonly<Record<number, EditedImage>>>({});
@@ -232,6 +235,15 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   const cancelComments = () => {
     if (commentSubmit !== "saving") exitComments();
   };
+  /**
+   * Keeps focus in the preview after adding, on the comment toolbar's Done button, so the arrow
+   * keys still move between images. Adding disables the button that was clicked.
+   */
+  const focusCommentToolbar = () => {
+    commentButtonRef.current?.ownerDocument
+      .querySelector<HTMLElement>("[data-image-comment-exit]")
+      ?.focus({ preventScroll: true });
+  };
   /** The image's own bytes: a draft's file, the media reader, or the already loaded URL. */
   const readImageFile = async (): Promise<File> => {
     if (item?.edit?.file) return item.edit.file;
@@ -264,10 +276,15 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
       });
       await onAddImageComments({ annotation, file: rendered.file });
     };
+    // The preview stays open on this image, still in comment mode, so the user can go on to the
+    // next image and keep commenting.
     void submit().then(
       () => {
-        exitComments();
-        close();
+        flushSync(() => {
+          setComments([]);
+          setCommentSubmit("added");
+        });
+        focusCommentToolbar();
       },
       (error: unknown) => {
         console.error(error);
@@ -290,8 +307,11 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
 
   const navigateImage = (direction: -1 | 1) => {
     if (commenting) {
-      if (comments.length > 0) return;
-      exitComments();
+      if (comments.length > 0 || commentSubmit === "saving") return;
+      // Comment mode carries over to the next image, unless that one is a video.
+      const next = preview.images[(((index + direction) % imageCount) + imageCount) % imageCount];
+      if (next?.type === "video") exitComments();
+      else setCommentSubmit("idle");
     }
     if (editing) {
       if (editStatus.dirty) return;
@@ -305,10 +325,11 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
       event.defaultPrevented ||
       isContextMenuOpen() ||
       event.target instanceof HTMLVideoElement ||
-      commenting
+      // While commenting, only the arrows work, and only to move on from an image with no comments.
+      (commenting && event.key !== "ArrowLeft" && event.key !== "ArrowRight")
     )
       return;
-    if (!editing && zoomableImageRef.current?.pan(event.key)) {
+    if (!editing && !commenting && zoomableImageRef.current?.pan(event.key)) {
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -568,11 +589,16 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                     <ImageCommentOverlay
                       imageName={item.name}
                       comments={comments}
-                      onCommentsChange={setComments}
+                      onCommentsChange={(next) => {
+                        setComments(next);
+                        if (commentSubmit === "added") setCommentSubmit("idle");
+                      }}
                       onSubmit={submitComments}
                       onCancel={cancelComments}
                       submitting={commentSubmit === "saving"}
                       failed={commentSubmit === "failed"}
+                      added={commentSubmit === "added"}
+                      canMoveOn={imageCount > 1}
                     />
                   ) : undefined
                 }
